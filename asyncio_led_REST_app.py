@@ -111,125 +111,9 @@ async def handle_status():
     }
     return make_http_response(json.dumps(data), content_type="application/json")
 
-
 async def handle_dashboard():
     return make_http_response(HTML_DASHBOARD_EXTERNAL)
-
-# async def handle_dashboard_():
-#     html = """<!DOCTYPE html>
-# <html>
-# <head>
-#     <title>Pico Dashboard</title>
-#     <meta name="viewport" content="width=device-width, initial-scale=1">
-
-#     <style>
-#         body {
-#             font-family: Arial, sans-serif;
-#             background: #0f172a;
-#             color: #e2e8f0;
-#             margin: 0;
-#             padding: 20px;
-#             text-align: center;
-#         }
-
-#         h1 {
-#             margin-bottom: 20px;
-#         }
-
-#         .card {
-#             background: #1e293b;
-#             padding: 15px;
-#             margin: 10px auto;
-#             border-radius: 10px;
-#             max-width: 300px;
-#             box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-#         }
-
-#         .value {
-#             font-size: 1.5em;
-#             margin-top: 5px;
-#         }
-
-#         button {
-#             margin-top: 20px;
-#             padding: 10px 20px;
-#             border: none;
-#             border-radius: 8px;
-#             background: #38bdf8;
-#             color: black;
-#             font-size: 1em;
-#             cursor: pointer;
-#         }
-
-#         button:active {
-#             transform: scale(0.98);
-#         }
-#     </style>
-# </head>
-
-# <body>
-#     <h1> Pico Dashboard</h1>
-
-#     <div class="card">
-#         <div> Temperature</div>
-#         <div class="value" id="temp">-- °C</div>
-#     </div>
-
-#     <div class="card">
-#         <div> Uptime</div>
-#         <div class="value" id="uptime">--</div>
-#     </div>
-
-#     <div class="card">
-#         <div> LED</div>
-#         <div class="value" id="led">--</div>
-#     </div>
-
-#     <button onclick="toggleLED()">Toggle LED</button>
-
-#     <script>
-#         async function fetchData() 
-#         {
-#             const res = await fetch('/api/status');
-#             const data = await res.json();
-
-#             document.getElementById('temp').textContent =
-#                 data.temperature + " °C";
-#             document.getElementById('uptime').textContent =
-#                 data.uptime;
-
-#             const ledEl = document.getElementById('led');
-#             ledEl.textContent = data.led ? "ON" : "OFF";
-#             ledEl.style.color = data.led ? "#22c55e" : "#ef4444";
-#         }
-
-#         async function toggleLED() 
-#         {
-#             const current = document.getElementById('led').textContent === "ON";
-
-#             await fetch('/api/led', {
-#                 method: 'POST',
-#                 headers: { 'Content-Type': 'application/json' },
-#                 body: JSON.stringify({ state: current ? 0 : 1 })
-#             });
-
-#             fetchData();
-#         }
-
-#         setInterval(fetchData, 2000);
-#         fetchData();
-#     </script>
-# </body>
-# </html>
-# """
-#     return make_http_response(html)
-
-
-# async def handle_led_get():
-#     led_val = {"led": led.value()}
-#     return make_http_response(json.dumps(led_val), content_type="application/json")
-
-
+ 
 async def skip_headers_get_content_length(reader):
     content_length = 0
     while True:
@@ -262,6 +146,8 @@ async def route_request(method, path, body):
         return await handle_dashboard()
 
     return make_http_response("404 Not Found", "404 NOT FOUND")
+
+
 
 # ===== SERVER =====
 async def handle_client(reader: asyncio.StreamReader, writer):
