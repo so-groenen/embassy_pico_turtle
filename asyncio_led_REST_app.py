@@ -9,13 +9,15 @@ def debug_print(line):
     if DEBUG:
         print("DEBUG: " + line) 
 
+# Loaded from credentials.txt, need to be uploaded to pico
 # ===== WIFI CONFIG =====
-SSID     = "FRITZ!Box 7590 OZ"
-PASSWORD = "52805913311859834270"
+CONFIG_FILE = "credentials.txt"
+SSID        = ""
+PASSWORD    = ""
 
 # ===== ASSETS ====== 
+DASHBOARD_FILE          = "dashboard.html"
 HTML_DASHBOARD_EXTERNAL = ""
-FILENAME                = "dashboard.html"
 
 
 # ===== HARDWARE =====
@@ -25,6 +27,21 @@ start_time     = utime.ticks_ms()
 temp_update_ms = 500
 
 # ===== WIFI CONNECT =====
+def load_password(file):
+    global SSID 
+    global PASSWORD 
+    try:
+        with open(file) as fd:
+            lines = fd.readlines()
+            if(len(lines)>1):
+                SSID     = lines[0].strip()
+                PASSWORD = lines[1].strip()
+                print(f"Password loaded: File {file} found and loaded successfully!")
+            else:
+                print("Could not find")
+    except OSError:
+        print("Could not find credentials on the Pico filesystem.")
+
 def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
@@ -281,7 +298,8 @@ async def handle_client(reader: asyncio.StreamReader, writer):
 # ===== MAIN =====
 async def main():
 
-    load_html(FILENAME)
+    load_html(DASHBOARD_FILE)
+    load_password(CONFIG_FILE)
     connect_wifi()
 
     print("Starting server...")
