@@ -79,15 +79,15 @@
 </body>
 <script>
 
-    const ysize = 10;
-    let xValues = new Array(ysize)
-    for(let i=0; i<ysize; i++)
+    const num_points = 10;
+    let xValues = new Array(num_points)
+    for(let i=0; i < num_points; i++)
     {
         xValues[i] = i;
     }
 
     // we want chart to be constructed once!
-    const ctx   = document.getElementById('myChart');
+    const ctx   = document.getElementById('myChart').getContext('2d');
     let myChart = new Chart(ctx, {
         type: "line",
         data: {
@@ -108,46 +108,46 @@
         }
         });
         
-        function updateLedDocument(newState)
-        {
-            ledEl = document.getElementById('led');
-            ledEl.textContent = newState ? "ON" : "OFF";
-            ledEl.style.color = newState ? "#22c55e" : "#ef4444";
-        }
+    function updateLedDocument(newState)
+    {
+        ledEl = document.getElementById('led');
+        ledEl.textContent = newState ? "ON" : "OFF";
+        ledEl.style.color = newState ? "#22c55e" : "#ef4444";
+    }
 
-        async function fetchData() 
-        {
-            const res  = await fetch('/api/status');
-            const data = await res.json();
+    async function fetchData() 
+    {
+        const res  = await fetch('/api/status');
+        const data = await res.json();
 
-            myChart.data.datasets[0].data = data.temperature;
-            myChart.update();
-            
-            document.getElementById('temp').textContent =
-                data.temperature.at(-1) + "°C";
-            document.getElementById('uptime').textContent =
-                data.uptime;
+        myChart.data.datasets[0].data = data.temperature;
+        myChart.update();
+        
+        document.getElementById('temp').textContent =
+            data.temperature.at(-1) + "°C";
+        document.getElementById('uptime').textContent =
+            data.uptime;
 
-            // update from physical state
-            updateLedDocument(data.led)
-        }
+        // update from physical state
+        updateLedDocument(data.led)
+    }
 
-        async function toggleLED() 
-        {
-            const current_state = (document.getElementById('led').textContent === "ON");
+    async function toggleLED() 
+    {
+        const current_state = (document.getElementById('led').textContent === "ON");
 
-            //to make it look nicer, but does not reflect the instantaneous physical state
-            updateLedDocument(!current_state)
+        //to make it look nicer, but does not reflect the instantaneous physical state
+        updateLedDocument(!current_state)
 
-            await fetch('/api/led', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ state: current_state ? 0 : 1 })
-            });
-        }
+        await fetch('/api/led', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: current_state ? 0 : 1 })
+        });
+    }
 
-        setInterval(fetchData, 2000);
-        fetchData();
+    setInterval(fetchData, 2000);
+    fetchData();
  
 </script>
 </html>
