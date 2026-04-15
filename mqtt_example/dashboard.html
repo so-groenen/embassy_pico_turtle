@@ -1,0 +1,18 @@
+  <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Temperature Dashboard</title>
+    </head>
+    <body>
+        <h1>Live Temperatures!</h1>
+        <div id="temp">Waiting...</div>
+
+        <script>
+            const ws = new WebSocket("ws://localhost:8000/ws");
+
+            ws.onmessage = (event) => {
+                document.getElementById("temp").innerText = event.data + " °C";
+            };
+        </script>
+    </body>
+    </html>
