@@ -46,6 +46,9 @@
         {
             const payload_raw  = JSON.parse(event.data);
             const payload      = JSON.parse(payload_raw);
+            const temp_arr     = payload.temps;
+            
+            document.getElementById('temp').textContent = "Core temp: " + temp_arr.at(-1).toString();
 
             myChart.data.datasets[0].data = payload.temps;
             myChart.update();
