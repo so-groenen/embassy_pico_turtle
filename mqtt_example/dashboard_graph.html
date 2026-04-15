@@ -1,18 +1,56 @@
-  <!DOCTYPE html>
-    <html>
-    <head>
-        <title>Temperature Dashboard</title>
-    </head>
-    <body>
-        <h1>Live Temperatures!</h1>
-        <div id="temp">Waiting...</div>
+<!DOCTYPE html>
+<html>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.js"></script>
+<head>
+    <title>Temperature Dashboard</title>
+</head>
+<body>
+    <h1>Live Temperatures!</h1>
+    <div id="temp">Waiting...</div>
+    <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
 
-        <script>
-            const ws = new WebSocket("ws://localhost:8000/ws");
+    <script>
 
-            ws.onmessage = (event) => {
-                document.getElementById("temp").innerText = event.data + " °C";
-            };
-        </script>
-    </body>
-    </html>
+        const ws = new WebSocket("ws://localhost:8000/ws");
+        const num_points = 10;
+
+        let xValues = new Array(num_points)
+        for(let i=0; i < num_points; i++)
+        {
+            xValues[i] = i;
+        }
+
+        // we want chart to be constructed once!
+        const ctx   = document.getElementById('myChart').getContext('2d');
+        let myChart = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: xValues,
+                datasets: [{
+                fill: false,
+                lineTension: 0,
+                backgroundColor: "rgba(0,0,255,1.0)",
+                borderColor: "rgba(0,0,255,0.1)",
+                data: []
+                }]
+            },
+            options: {
+                legend: {display: false},
+                scales: {
+                yAxes: [{ticks: {min: 20, max:40}}],
+                }
+            }
+            });
+
+        ws.onmessage = (event) => 
+        {
+            const payload_raw  = JSON.parse(event.data);
+            const payload      = JSON.parse(payload_raw);
+
+            myChart.data.datasets[0].data = payload.temps;
+            myChart.update();
+        };
+    </script>
+    
+</body>
+</html>
