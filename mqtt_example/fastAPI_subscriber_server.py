@@ -1,3 +1,5 @@
+import socket
+
 from fastapi import FastAPI, WebSocket
 from typing import Any
 from fastapi.responses import HTMLResponse
@@ -5,15 +7,16 @@ from contextlib import asynccontextmanager
 import asyncio
 import aiomqtt
 from pop_push_deque import PopPushDeque
-import json 
+import uvicorn
+
 HTML_DASHOBARD          = ""
 DASHBOARD_FILE          = "dashboard_graph.html"
 TOPIC_LED               = "api/led"
 TOPIC_TEMPERATURE       = "api/temperature"
 MQTT_CLIENT             = {
-    "hostname":"localhost", 
-    "port" : 1883,
-    "keep_alive":60
+    "hostname"   : "localhost", 
+    "port"       : 1883,
+    "keep_alive" : 60
 }
 
 # ==== data structures ====
@@ -42,9 +45,21 @@ def load_html(filename):
     except OSError:
         print(f"Could not find {filename}.")
 
-def websocket_send(json_data: dict):
+def websocket_send_json(json_data: dict):
     for ws in ws_clients:
         asyncio.create_task(ws.send_json(json_data))
+
+async def startup_event():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # Doesn't need to be reachable, just triggers local IP resolution
+        s.connect(('8.8.8.8', 1))
+        local_ip = s.getsockname()[0]
+    except Exception:
+        local_ip = '127.0.0.1'
+    finally:
+        s.close()
+    print(f"Server starting on Local IP: {local_ip}")
 
 #handle subscription
 async def mqtt_to_websocket_router(message: aiomqtt.PublishPacket):
@@ -61,7 +76,7 @@ async def mqtt_to_websocket_router(message: aiomqtt.PublishPacket):
         }
     
     print("forwarding via websockets")
-    websocket_send(temps_data)
+    websocket_send_json(temps_data)
 
 # Handle publications
 async def websocket_to_mqtt_router(message: str, topic: str):
@@ -82,6 +97,7 @@ async def mqtt_subscriber():
                 async for message in client.messages():
                     print("Received:", message.payload.decode())    # type: ignore
                     await mqtt_to_websocket_router(message)         # type: ignore
+        
         except Exception as e:
             print(f"Connection lost: {e}. Reconnecting in {reconnect_interval}s...")
             await asyncio.sleep(reconnect_interval)
@@ -91,11 +107,13 @@ async def mqtt_subscriber():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Start the subscriber on the FastAPI event loop
-    task = asyncio.create_task(mqtt_subscriber())
+    startup_task = asyncio.create_task(startup_event())
+    mqtt_task = asyncio.create_task(mqtt_subscriber())
     yield
-    task.cancel()
+    mqtt_task.cancel()
     try:
-        await task
+        await startup_task
+        await mqtt_task
     except asyncio.CancelledError:
         print("MQTT subscriber stopped.")
 
@@ -103,7 +121,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-
+ 
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -124,5 +142,10 @@ async def get():
     return HTMLResponse(HTML_DASHOBARD)         
  
 # def main(): 
-
+# if __name__ == "__main__":
+    # Specify the 'app' object or the import string "main:app"
 load_html(DASHBOARD_FILE)
+# uvicorn.run(app, host="192.168.178.52", port=8000)
+# uvicorn.run(app, host="127.0.0.1", port=8000)
+
+

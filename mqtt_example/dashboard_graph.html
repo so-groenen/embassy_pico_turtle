@@ -13,7 +13,12 @@
 
     <script>
 
-        const ws = new WebSocket("ws://localhost:8000/ws");
+        // websockets
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const ws_url   = protocol + "//" + window.location.host + "/ws";
+        const ws       = new WebSocket(ws_url);
+        
+        // Temperature graph
         const num_points = 10;
 
         let xValues = new Array(num_points)
