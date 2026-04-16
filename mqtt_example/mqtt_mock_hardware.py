@@ -31,7 +31,7 @@ def on_message(client, userdata, msg):
             print("BLINK ACTIVATED, sending ok")
         else:
             print("BLINK DEACTIVATED, sending ok")
-        client.publish(TOPIC_LED_STATUS, "ok")
+        client.publish(TOPIC_LED_STATUS, "hardware ok")
 
 def main():
 

@@ -7,7 +7,10 @@
 <body>
     <h1>Live Temperatures!</h1>
     <div id="temp">Waiting...</div>
+    <div id="ledStatus">status:</div>
+
     <button onclick="toggleLED()">Toggle LED</button>
+    <button onclick="refresh()">refresh</button>
 
     <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
 
@@ -58,6 +61,11 @@
             ws.send(JSON.stringify(clickMsg));
         }
 
+        function refresh() 
+        {
+            document.getElementById('ledStatus').textContent = "status:";
+        }
+
 
         ws.onmessage = (event) => 
         {
@@ -70,6 +78,11 @@
 
                 myChart.data.datasets[0].data = tempArray;
                 myChart.update();
+            }
+            else if (data.type === "click")
+            {
+                const status = data.payload;
+                document.getElementById('ledStatus').textContent += " " + status;
             }
         };
     </script>

@@ -4,6 +4,7 @@ import socket
 from fastapi import FastAPI, WebSocket
 from typing import Any
 from fastapi.responses import HTMLResponse
+from abc import ABC, abstractmethod
 from contextlib import asynccontextmanager
 import asyncio
 import aiomqtt
@@ -103,6 +104,32 @@ async def websocket_to_mqtt_router(message: str, topic: str):
 
 
 # ==== MQTT ====
+from typing import Callable
+
+class MqttSubscriberRouter(ABC):
+    def __init__(self, topic: str, json_callback: Callable[[str], dict], reconnect_interval = 5) -> None:
+        self.topic: str   = topic 
+        self.rec_int: int = reconnect_interval
+        self.json_parser  = json_callback
+
+    async def handle_subscription(self):
+        while True:
+            try:
+                async with aiomqtt.Client(**MQTT_CLIENT) as client:
+                    await client.subscribe(self.topic, max_qos=aiomqtt.QoS.AT_MOST_ONCE)
+                    print(f"sucessfully subscribed to {self.topic}")
+                    async for message in client.messages():
+                        payload: str = message.payload.decode() # type: ignore
+                        print("Received:", payload)    
+                        
+                        json_data = self.json_parser(payload)
+                        websocket_send_json(json_data)         
+                        
+            except Exception as e:
+                print(f"Connection lost: {e}. Reconnecting in {self.topic}s...")
+                await asyncio.sleep(self.rec_int)
+
+
 
 async def mqtt_temperature_subscriber():
     """Background task to handle MQTT messages."""
@@ -148,18 +175,22 @@ async def mqtt_led_subscriber():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Start the subscriber on the FastAPI event loop
-    startup_task  = asyncio.create_task(startup_event())
-    mqtt_task     = asyncio.create_task(mqtt_temperature_subscriber())
-    mqtt_led_task = asyncio.create_task(mqtt_led_subscriber())
+
+    temperatur_router  = MqttSubscriberRouter(TOPIC_TEMPERATURE, get_updated_temperature_json)
+    led_status_router  = MqttSubscriberRouter(TOPIC_LED_STATUS, make_click_json)
+    
+    startup_task   = asyncio.create_task(startup_event())
+    mqtt_temp_task = asyncio.create_task(temperatur_router.handle_subscription())
+    mqtt_led_task  = asyncio.create_task(led_status_router.handle_subscription())   
 
 
     yield
-    mqtt_task.cancel()
+    mqtt_temp_task.cancel()
     mqtt_led_task.cancel()
 
     try:
         await startup_task
-        await mqtt_task
+        await mqtt_temp_task
         await mqtt_led_task
         
     except asyncio.CancelledError:
