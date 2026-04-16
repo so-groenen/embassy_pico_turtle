@@ -7,6 +7,8 @@
 <body>
     <h1>Live Temperatures!</h1>
     <div id="temp">Waiting...</div>
+    <button onclick="toggleLED()">Toggle LED</button>
+
     <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
 
     <script>
@@ -41,11 +43,17 @@
                 }
             }
             });
+        
+        function toggleLED() 
+        {
+            ws.send("click");
+        }
+
 
         ws.onmessage = (event) => 
         {
-            const payload_raw  = JSON.parse(event.data);
-            const payload      = JSON.parse(payload_raw);
+            const payload  = JSON.parse(event.data);
+            // const payload      = JSON.parse(payload_raw);
             const temp_arr     = payload.temps;
             
             document.getElementById('temp').textContent = "Core temp: " + temp_arr.at(-1).toString();

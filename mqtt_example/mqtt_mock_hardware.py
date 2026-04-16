@@ -42,6 +42,7 @@ def main():
 
     # 5. Start the loop in the background and publish
     client.loop_start()
+    
 
     try:
         while True:
