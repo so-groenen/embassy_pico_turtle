@@ -15,14 +15,14 @@
 
         // websockets
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const ws_url   = protocol + "//" + window.location.host + "/ws";
-        const ws       = new WebSocket(ws_url);
+        const wsUrl    = protocol + "//" + window.location.host + "/ws";
+        const ws       = new WebSocket(wsUrl);
         
         // Temperature graph
-        const num_points = 10;
+        const numPoints = 10;
 
-        let xValues = new Array(num_points)
-        for(let i=0; i < num_points; i++)
+        let xValues = new Array(numPoints)
+        for(let i=0; i < numPoints; i++)
         {
             xValues[i] = i;
         }
@@ -51,24 +51,24 @@
         
         function toggleLED() 
         {
-            const click_msg = {
+            const clickMsg = {
                 type: "click",
                 text: "ON"
             };
-            ws.send(JSON.stringify(click_msg));
+            ws.send(JSON.stringify(clickMsg));
         }
 
 
         ws.onmessage = (event) => 
         {
             const data = JSON.parse(event.data);
-            if (data.type == "TEMPERATURES")
+            if (data.type === "temperatures")
             {
-                const temp_array = data.payload;
+                const tempArray = data.payload;
                 
-                document.getElementById('temp').textContent = "Core temp: " + temp_array.at(-1).toString();
+                document.getElementById('temp').textContent = "Core temp: " + tempArray.at(-1).toString();
 
-                myChart.data.datasets[0].data = temp_array;
+                myChart.data.datasets[0].data = tempArray;
                 myChart.update();
             }
         };

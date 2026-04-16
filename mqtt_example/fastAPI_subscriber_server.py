@@ -1,3 +1,4 @@
+import json
 import socket
 
 from fastapi import FastAPI, WebSocket
@@ -11,8 +12,9 @@ import uvicorn
 
 HTML_DASHOBARD          = ""
 DASHBOARD_FILE          = "dashboard_graph.html"
-TOPIC_LED               = "api/led"
 TOPIC_TEMPERATURE       = "api/temperature"
+TOPIC_LED_STATUS        = "api/led/status"
+TOPIC_LED_ACTION        = "api/led/action"
 MQTT_CLIENT             = {
     "hostname"   : "localhost", 
     "port"       : 1883,
@@ -61,22 +63,38 @@ async def startup_event():
         s.close()
     print(f"Server starting on Local IP: {local_ip}")
 
-#handle subscription
-async def mqtt_to_websocket_router(message: aiomqtt.PublishPacket):
-    payload: str = message.payload.decode()
-    if message.topic != TOPIC_TEMPERATURE:
-        print("different topic")
-        return 
+# #handle subscription
+# async def mqtt_to_websocket_router(message: aiomqtt.PublishPacket):
+#     payload: str = message.payload.decode()
+#     if message.topic != TOPIC_TEMPERATURE:
+#         print("different topic")
+#         return 
     
+#     temp = parse_temp(payload)
+#     temp_deque.insert(temp)  
+#     temps_data =  {
+#         "type"  : "TEMPERATURES",
+#         "payload" : temp_deque.data()
+#         }
+    
+#     print("forwarding via websockets")
+#     websocket_send_json(temps_data)
+
+def get_updated_temperature_json(payload: str) -> dict:
     temp = parse_temp(payload)
     temp_deque.insert(temp)  
     temps_data =  {
-        "type"  : "TEMPERATURES",
+        "type"  : "temperatures",
         "payload" : temp_deque.data()
         }
-    
-    print("forwarding via websockets")
-    websocket_send_json(temps_data)
+    return temps_data
+
+def make_click_json(payload: str) -> dict:
+    click =  {
+        "type"  : "click",
+        "payload" : payload
+        }
+    return click
 
 # Handle publications
 async def websocket_to_mqtt_router(message: str, topic: str):
@@ -86,7 +104,7 @@ async def websocket_to_mqtt_router(message: str, topic: str):
 
 # ==== MQTT ====
 
-async def mqtt_subscriber():
+async def mqtt_temperature_subscriber():
     """Background task to handle MQTT messages."""
     reconnect_interval = 5  # seconds
     while True:
@@ -95,25 +113,55 @@ async def mqtt_subscriber():
                 await client.subscribe(TOPIC_TEMPERATURE, max_qos=aiomqtt.QoS.AT_MOST_ONCE)
                 print(f"sucessfully subscribed to {TOPIC_TEMPERATURE}")
                 async for message in client.messages():
-                    print("Received:", message.payload.decode())    # type: ignore
-                    await mqtt_to_websocket_router(message)         # type: ignore
-        
+                    payload: str = message.payload.decode() # type: ignore
+                    print("Received:", payload)    
+                    
+                    temps_json = get_updated_temperature_json(payload)
+                    websocket_send_json(temps_json)         
+                    
+
         except Exception as e:
             print(f"Connection lost: {e}. Reconnecting in {reconnect_interval}s...")
             await asyncio.sleep(reconnect_interval)
+
+async def mqtt_led_subscriber():
+    """Background task to handle MQTT messages."""
+    reconnect_interval = 5  # seconds
+    while True:
+        try:
+            async with aiomqtt.Client(**MQTT_CLIENT) as client: 
+                    
+                await client.subscribe(TOPIC_LED_STATUS, max_qos=aiomqtt.QoS.AT_MOST_ONCE)
+                print(f"sucessfully subscribed to {TOPIC_LED_STATUS}")
+                async for message in client.messages():
+                    payload: str = message.payload.decode() # type: ignore
+                    print("Received:", payload)    
+                    websocket_send_json(make_click_json(payload))         
+
+        except Exception as e:
+            print(f"Connection lost: {e}. Reconnecting in {reconnect_interval}s...")
+            await asyncio.sleep(reconnect_interval)
+
 
 # ==== fast API ====
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Start the subscriber on the FastAPI event loop
-    startup_task = asyncio.create_task(startup_event())
-    mqtt_task = asyncio.create_task(mqtt_subscriber())
+    startup_task  = asyncio.create_task(startup_event())
+    mqtt_task     = asyncio.create_task(mqtt_temperature_subscriber())
+    mqtt_led_task = asyncio.create_task(mqtt_led_subscriber())
+
+
     yield
     mqtt_task.cancel()
+    mqtt_led_task.cancel()
+
     try:
         await startup_task
         await mqtt_task
+        await mqtt_led_task
+        
     except asyncio.CancelledError:
         print("MQTT subscriber stopped.")
 
@@ -131,9 +179,12 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             received_data = await websocket.receive_text()
             print(received_data)
-            if received_data == "click":
+
+            parsed_data = json.loads(received_data)
+            if parsed_data["type"] == "click":
                 answer = get_toggled_state()
-                await websocket_to_mqtt_router(answer, TOPIC_LED)
+                await websocket_to_mqtt_router(answer, TOPIC_LED_ACTION)
+
     except:
         ws_clients.remove(websocket)
 

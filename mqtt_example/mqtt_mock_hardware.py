@@ -6,7 +6,8 @@ import numpy as np
 # Create the generator instance
 rng               = np.random.default_rng() 
 TOPIC_TEMPERATURE = "api/temperature"
-LED_topic         = "api/led"
+TOPIC_LED_STATUS  = "api/led/status"
+TOPIC_LED_ACTION  = "api/led/action"
 
 def get_temperatur(rng: np.random.Generator):
     return 20 + 15*rng.random()
@@ -15,8 +16,9 @@ def get_temperatur(rng: np.random.Generator):
 def on_connect(client, userdata, flags, rc, properties):
     if rc == 0:
         print("Connected to MQTT Broker!")
-        client.subscribe(TOPIC_TEMPERATURE)
-        client.subscribe(LED_topic)
+        client.subscribe(TOPIC_TEMPERATURE) # messages gets send to self
+        client.subscribe(TOPIC_LED_ACTION)
+        client.subscribe(TOPIC_LED_STATUS)
     else:
         print("Failed to connect, return code %d\n", rc)
 
@@ -24,11 +26,12 @@ def on_connect(client, userdata, flags, rc, properties):
 def on_message(client, userdata, msg):
     print(f"Topic: {msg.topic} | Message rcvd: {msg.payload.decode()}")
 
-    if msg.topic == LED_topic:
+    if msg.topic == TOPIC_LED_ACTION:
         if msg.payload.decode() == "ON":
-            print("BLINK ACTIVATED")
+            print("BLINK ACTIVATED, sending ok")
         else:
-            print("BLINK DEACTIVATED")
+            print("BLINK DEACTIVATED, sending ok")
+        client.publish(TOPIC_LED_STATUS, "ok")
 
 def main():
 
