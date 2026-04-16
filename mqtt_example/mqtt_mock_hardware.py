@@ -51,7 +51,8 @@ def main():
         while True:
             client.publish(TOPIC_TEMPERATURE, f"temp: {round(get_temperatur(rng),2)}°C")
             time.sleep(2)
-    except KeyboardInterrupt:
+    except Exception as e:
+        print("Halted: ", e)
         client.loop_stop()
         client.disconnect()
 
