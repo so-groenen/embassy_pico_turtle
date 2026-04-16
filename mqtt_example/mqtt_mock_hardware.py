@@ -1,4 +1,6 @@
 
+import socket
+
 import paho.mqtt.client as mqtt
 import time
 import numpy as np
@@ -41,7 +43,7 @@ def main():
     client.on_message = on_message
 
     # 4. Connect to your Linux broker (localhost if same machine)
-    client.connect("localhost", 1883, 60)
+    client.connect("0.0.0.0", 1883, 60)
 
     # 5. Start the loop in the background and publish
     client.loop_start()
@@ -56,7 +58,18 @@ def main():
         client.loop_stop()
         client.disconnect()
 
-
+def get_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # Doesn't need to be reachable, just triggers local IP resolution
+        s.connect(('8.8.8.8', 1))
+        local_ip = s.getsockname()[0]
+    except Exception:
+        local_ip = '127.0.0.1'
+    finally:
+        s.close()
+    print(f"Server starting on Local IP: {local_ip}")
 
 if __name__ == "__main__":
+    get_ip()
     main()

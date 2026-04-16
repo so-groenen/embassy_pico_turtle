@@ -19,7 +19,7 @@ NUMPOINTS   = 20
 DASHBOARD_FILE          = "dashboard_graph_onewire.html"
 HTML_DASHBOARD_EXTERNAL = ""
 
-
+ 
 class OneWire:
     def __init__(self, ds_pin: machine.Pin) -> None:
         self.ds_sensor  = ds18x20.DS18X20(onewire.OneWire(ds_pin))

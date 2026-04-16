@@ -1,5 +1,5 @@
-import json
 import socket
+import json
 
 from fastapi import FastAPI, WebSocket
 from typing import Any
@@ -139,7 +139,7 @@ async def lifespan(app: FastAPI):
         print("MQTT subscriber stopped.")
 
   
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan) # type: ignore
 
 
  
