@@ -5,8 +5,8 @@ import numpy as np
 
 # Create the generator instance
 rng               = np.random.default_rng() 
-temperature_topic = "api/temperature"
-LED_topic         = "api/LED"
+TOPIC_TEMPERATURE = "api/temperature"
+LED_topic         = "api/led"
 
 def get_temperatur(rng: np.random.Generator):
     return 20 + 15*rng.random()
@@ -15,7 +15,7 @@ def get_temperatur(rng: np.random.Generator):
 def on_connect(client, userdata, flags, rc, properties):
     if rc == 0:
         print("Connected to MQTT Broker!")
-        client.subscribe(temperature_topic)
+        client.subscribe(TOPIC_TEMPERATURE)
         client.subscribe(LED_topic)
     else:
         print("Failed to connect, return code %d\n", rc)
@@ -46,7 +46,7 @@ def main():
 
     try:
         while True:
-            client.publish(temperature_topic, f"temp: {round(get_temperatur(rng),2)}°C")
+            client.publish(TOPIC_TEMPERATURE, f"temp: {round(get_temperatur(rng),2)}°C")
             time.sleep(2)
     except KeyboardInterrupt:
         client.loop_stop()

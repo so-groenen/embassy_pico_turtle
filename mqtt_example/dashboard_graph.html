@@ -46,20 +46,26 @@
         
         function toggleLED() 
         {
-            ws.send("click");
+            const click_msg = {
+                type: "click",
+                text: "ON"
+            };
+            ws.send(JSON.stringify(click_msg));
         }
 
 
         ws.onmessage = (event) => 
         {
-            const payload  = JSON.parse(event.data);
-            // const payload      = JSON.parse(payload_raw);
-            const temp_arr     = payload.temps;
-            
-            document.getElementById('temp').textContent = "Core temp: " + temp_arr.at(-1).toString();
+            const data = JSON.parse(event.data);
+            if (data.type == "TEMPERATURES")
+            {
+                const temp_array = data.payload;
+                
+                document.getElementById('temp').textContent = "Core temp: " + temp_array.at(-1).toString();
 
-            myChart.data.datasets[0].data = payload.temps;
-            myChart.update();
+                myChart.data.datasets[0].data = temp_array;
+                myChart.update();
+            }
         };
     </script>
     

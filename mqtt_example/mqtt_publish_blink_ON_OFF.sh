@@ -3,7 +3,7 @@ msg=$1
 
 send()
 {
-	mosquitto_pub -h localhost -t "api/LED" -m "$1"
+	mosquitto_pub -h localhost -t "api/led" -m "$1"
 }
 
 if [[ "$msg" == "ON" ||  "$msg" == "OFF" ]]; then
