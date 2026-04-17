@@ -23,6 +23,9 @@ elif [[ "$acton" == "stop" ]]; then
         sudo systemctl stop mosquitto
         echo "stopped!"
     fi
+elif [[ "$acton" == "ip" ]]; then 
+    echo "looking for IP containing 192.x.x.x:" 
+    ifconfig | awk '/inet/ {print $2}' | grep '192'
 elif [[ "$acton" == "status" ]]; then 
     status=$(is_actif)
     echo "status: $status"
