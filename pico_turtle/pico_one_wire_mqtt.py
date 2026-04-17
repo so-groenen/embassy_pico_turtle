@@ -8,19 +8,17 @@ from collections import deque
 import machine, onewire, ds18x20, utime
 from umqtt.simple import MQTTClient
 
-# Loaded from credentials.txt, need to be uploaded to pico
+# THIS IS STILL MY OLD REST_API!!! WORK IN PROGRESS TO REPLACE SENDING HTML WITH MQTT
 
 # ===== WIFI CONFIG =====
 CONFIG_FILE = "credentials.txt"
-SSID        = ""
-PASSWORD    = ""
 NUMPOINTS   = 20
 
 # ===== ASSETS ====== 
-DASHBOARD_FILE          = "dashboard_graph_onewire.html"
+DASHBOARD_FILE          = "dashboard_graph_onewire.html" 
 HTML_DASHBOARD_EXTERNAL = ""
 
-
+# ===== SENSORS ====== 
 class OneWire:
     def __init__(self, ds_pin: machine.Pin) -> None:
         self.ds_sensor  = ds18x20.DS18X20(onewire.OneWire(ds_pin))
@@ -31,7 +29,7 @@ class OneWire:
         self.roms = self.ds_sensor.scan()
         if self.roms:  
             self.rom0 = self.roms[0]
-        print('Found DS devices: ', self.roms)
+        print("Found DS devices: ", self.roms)
 
     def read(self, sleep_ms = 750):
         if not self.roms:
@@ -48,8 +46,21 @@ class OneWire:
         self.ds_sensor.convert_temp()
         await asyncio.sleep_ms(sleep_ms)
         return self.ds_sensor.read_temp(self.rom0)
- 
 
+# ===== UTILITY CLASSES ====== 
+
+class GuardLockValue:
+    def __init__(self, value) -> None:
+        self.value = value 
+        self.lock  = asyncio.Lock()
+
+    async def read(self):
+        async with self.lock:
+            return self.value
+
+    async def write(self, value):
+        async with self.lock:
+            self.value = value
 
 class TempQueue:
     def __init__(self, length) -> None:
@@ -63,6 +74,51 @@ class TempQueue:
     def insert(self, point):
         self._queue.popleft()
         self._queue.append(point)
+
+
+# ===== WIFI CONNECT =====
+class WifiCredentials:
+    def __init__(self, filename: str) -> None:
+        self.filename = filename
+        self._ssid     = ""
+        self._password = ""
+    
+    def ssid(self):
+        if not self._ssid:
+            raise FileNotFoundError("SSID is empty")
+        return self._ssid
+    
+    def password(self):
+        if not self._password:
+            raise FileNotFoundError("password is empty")
+        return self._password
+
+    def load(self): 
+        try:
+            with open(self.filename) as fd:
+                lines = fd.readlines()
+                if(len(lines)>1):
+                    self._ssid     = lines[0].strip()
+                    self._password = lines[1].strip()
+                    print(f"Password loaded: File {self.filename} found and loaded successfully!")
+                else:
+                    print("Could not find")
+        except OSError:
+            print(f"Could not find file {self.filename}  on the Pico filesystem.")
+
+
+def connect_wifi(credentials: WifiCredentials):
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    wlan.connect(credentials.ssid(), credentials.password())
+
+    print("Connecting to WiFi...")
+    while not wlan.isconnected():
+        utime.sleep(1)
+
+    print("Connected:", wlan.ifconfig()[0])
+
+
 
 DEBUG = True
 def debug_print(line):
@@ -78,32 +134,10 @@ start_time     = utime.ticks_ms()
 temp_update_ms = 500
 one_wire       = OneWire(machine.Pin(3))
 
-# ===== WIFI CONNECT =====
-def load_password(file):
-    global SSID 
-    global PASSWORD 
-    try:
-        with open(file) as fd:
-            lines = fd.readlines()
-            if(len(lines)>1):
-                SSID     = lines[0].strip()
-                PASSWORD = lines[1].strip()
-                print(f"Password loaded: File {file} found and loaded successfully!")
-            else:
-                print("Could not find")
-    except OSError:
-        print(f"Could not find file {file}  on the Pico filesystem.")
-
-def connect_wifi():
-    wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
-    wlan.connect(SSID, PASSWORD)
-
-    print("Connecting to WiFi...")
-    while not wlan.isconnected():
-        utime.sleep(1)
-
-    print("Connected:", wlan.ifconfig()[0])
+# ===== OBSERVABLES =====
+core_temperature    = GuardLockValue(0)
+onewire_temperature = GuardLockValue(0)
+temp_array          = TempQueue(NUMPOINTS)
 
 # ===== UTILITIES =====
 def load_html(filename):
@@ -132,27 +166,6 @@ Connection: close\r
 
 # ===== ASYNC TEMP =====
 
-class GuardLockValue:
-    def __init__(self, value) -> None:
-        self.value = value 
-        self.lock  = asyncio.Lock()
-
-    async def read(self):
-        async with self.lock:
-            return self.value
-
-    async def write(self, callback):
-        async with self.lock:
-            self.value = callback
-         
-async def test():
-    temp = GuardLockValue(0)
-    val = await one_wire.read_async()
-    await temp.write(val) 
-    return await temp.read()
-
-core_temperature    = GuardLockValue(0)
-onewire_temperature = GuardLockValue(0)
  
 def compute_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
@@ -175,7 +188,6 @@ async def update_onewire_temperatue():
 
  
 
-temp_array = TempQueue(NUMPOINTS)
  
 async def get_temp_array():
     global temp_array
@@ -272,11 +284,11 @@ async def handle_client(reader: asyncio.StreamReader, writer):
 # ===== MAIN =====
 async def main():
 
-    load_html(DASHBOARD_FILE)
-    load_password(CONFIG_FILE)
+    credentials = WifiCredentials("credentials.txt")
+    credentials.load()
+    connect_wifi(credentials)
     one_wire.scan()
-    connect_wifi()
-
+ 
     print("Starting server...")
     try:
         await asyncio.start_server(handle_client, "0.0.0.0", 80)

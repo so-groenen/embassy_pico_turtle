@@ -8,7 +8,7 @@ from typing import Callable
 from contextlib import asynccontextmanager
 import asyncio
 import aiomqtt
-from pop_push_deque import PopPushDeque
+from utilities import PopPushDeque
 import uvicorn
 
 HTML_DASHOBARD          = ""
@@ -53,11 +53,11 @@ def websocket_send_json(json_data: dict):
         asyncio.create_task(ws.send_json(json_data))
 
 async def startup_event():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         # Doesn't need to be reachable, just triggers local IP resolution
         s.connect(('8.8.8.8', 1))
-        local_ip = s.getsockname()[0]
+        local_ip = s.getsockname()[0] # type: ignore
     except Exception:
         local_ip = '127.0.0.1'
     finally:

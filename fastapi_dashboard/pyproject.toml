@@ -1,13 +1,13 @@
 [project]
-name = "mqtt-example"
+name = "fastapi-dashboard"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "aiomqtt==3.0.0a1",
-    "fastapi[standard]>=0.135.3",
+    "fastapi[standard]>=0.136.0",
     "numpy>=2.4.4",
     "paho-mqtt>=2.1.0",
-    "uvicorn>=0.44.0",
+    "uvicorn[standard]>=0.44.0",
 ]

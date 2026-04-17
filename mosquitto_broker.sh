@@ -1,7 +1,7 @@
 #!/bin/bash
 
 acton=$1
-
+#args: start | stop | status
 
 is_actif()
 {

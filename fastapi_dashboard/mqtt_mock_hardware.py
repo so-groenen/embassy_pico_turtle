@@ -1,7 +1,8 @@
 
 import socket
-
+ 
 import paho.mqtt.client as mqtt
+from paho.mqtt.enums import CallbackAPIVersion
 import time
 import numpy as np
 
@@ -38,7 +39,7 @@ def on_message(client, userdata, msg):
 def main():
 
     # 3. Setup the client
-    client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
+    client = mqtt.Client(callback_api_version=CallbackAPIVersion.VERSION2)
     client.on_connect = on_connect
     client.on_message = on_message
 
@@ -63,7 +64,7 @@ def get_ip():
     try:
         # Doesn't need to be reachable, just triggers local IP resolution
         s.connect(('8.8.8.8', 1))
-        local_ip = s.getsockname()[0]
+        local_ip = s.getsockname()[0] # type: ignore
     except Exception:
         local_ip = '127.0.0.1'
     finally:

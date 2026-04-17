@@ -1,10 +1,55 @@
+ 
 import network
 import uasyncio as asyncio
 import utime
 import json
 from machine import Pin, ADC
- 
 from collections import deque
+import machine, onewire, ds18x20, utime
+ 
+
+# Loaded from credentials.txt, need to be uploaded to pico
+
+# ===== WIFI CONFIG =====
+CONFIG_FILE = "credentials.txt"
+SSID        = ""
+PASSWORD    = ""
+NUMPOINTS   = 20
+
+# ===== ASSETS ====== 
+DASHBOARD_FILE          = "dashboard_graph_onewire.html"
+HTML_DASHBOARD_EXTERNAL = ""
+
+ 
+class OneWire:
+    def __init__(self, ds_pin: machine.Pin) -> None:
+        self.ds_sensor  = ds18x20.DS18X20(onewire.OneWire(ds_pin))
+        self.roms: list = []      
+        self.rom0       = None
+
+    def scan(self):
+        self.roms = self.ds_sensor.scan()
+        if self.roms:  
+            self.rom0 = self.roms[0]
+        print("Found DS devices: ", self.roms)
+
+    def read(self, sleep_ms = 750):
+        if not self.roms:
+            raise ModuleNotFoundError("no rom found!")
+        
+        self.ds_sensor.convert_temp()
+        utime.sleep_ms(sleep_ms)
+        return self.ds_sensor.read_temp(self.rom0)
+    
+    async def read_async(self, sleep_ms = 750):
+        if len(self.roms) == 0:
+            raise ModuleNotFoundError("no rom found!")
+        
+        self.ds_sensor.convert_temp()
+        await asyncio.sleep_ms(sleep_ms)
+        return self.ds_sensor.read_temp(self.rom0)
+ 
+
 
 class TempQueue:
     def __init__(self, length) -> None:
@@ -24,15 +69,6 @@ def debug_print(line):
     if DEBUG:
         print("DEBUG: " + line) 
 
-# Loaded from credentials.txt, need to be uploaded to pico
-# ===== WIFI CONFIG =====
-CONFIG_FILE = "credentials.txt"
-SSID        = ""
-PASSWORD    = ""
-
-# ===== ASSETS ====== 
-DASHBOARD_FILE          = "dashboard_graph.html"
-HTML_DASHBOARD_EXTERNAL = ""
 
 
 # ===== HARDWARE =====
@@ -40,6 +76,7 @@ led            = Pin(2, Pin.OUT)
 sensor_temp    = ADC(4)
 start_time     = utime.ticks_ms()
 temp_update_ms = 500
+one_wire       = OneWire(machine.Pin(3))
 
 # ===== WIFI CONNECT =====
 def load_password(file):
@@ -55,7 +92,7 @@ def load_password(file):
             else:
                 print("Could not find")
     except OSError:
-        print("Could not find credentials on the Pico filesystem.")
+        print(f"Could not find file {file}  on the Pico filesystem.")
 
 def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
@@ -95,45 +132,68 @@ Connection: close\r
 
 # ===== ASYNC TEMP =====
 
-TEMPERATURE = 0
-lock        = asyncio.Lock()
+class GuardLockValue:
+    def __init__(self, value) -> None:
+        self.value = value 
+        self.lock  = asyncio.Lock()
 
-def compute_temperature():
+    async def read(self):
+        async with self.lock:
+            return self.value
+
+    async def write(self, callback):
+        async with self.lock:
+            self.value = callback
+         
+async def test():
+    temp = GuardLockValue(0)
+    val = await one_wire.read_async()
+    await temp.write(val) 
+    return await temp.read()
+
+core_temperature    = GuardLockValue(0)
+onewire_temperature = GuardLockValue(0)
+ 
+def compute_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
     temp = 27 - (reading - 0.706) / 0.001721
     return round(temp, 2)
 
-async def update_temperatue():
-    global TEMPERATURE 
+async def update_core_temperatue():
     while True:
-        async with lock:
-            TEMPERATURE = compute_temperature()
-            debug_print(f"temperature updated: {TEMPERATURE}")
+        temp = compute_core_temperature()
+        await core_temperature.write(temp)
+        debug_print(f"core temperature updated: {temp}")
         await asyncio.sleep_ms(temp_update_ms)
 
-async def read_temperatue():
-    async with lock:
-        return TEMPERATURE  
+async def update_onewire_temperatue():
+    while True:
+        temp = await one_wire.read_async()
+        await onewire_temperature.write(temp)
+        debug_print(f"OneWire temperature updated: {temp}")
+        await asyncio.sleep_ms(temp_update_ms)
 
+ 
 
-RANDOM_TEMPS = TempQueue(10)
-rand_lock = asyncio.Lock()
-
+temp_array = TempQueue(NUMPOINTS)
+ 
 async def get_temp_array():
-    global RANDOM_TEMPS
+    global temp_array
     print("get")
-    RANDOM_TEMPS.insert(await read_temperatue())
-    return RANDOM_TEMPS.data()
+    temp_array.insert(await onewire_temperature.read())
+    return temp_array.data()
 
 
  
 
 # # ===== ROUTES =====
 async def handle_status():
-    temps = await get_temp_array()
-    print(temps)
+    onewire_temps = await get_temp_array()
+
+    print(onewire_temps)
     data = {
-        "temperature": temps,
+        "core_temeprature" : await core_temperature.read(),
+        "onewire_temperature": onewire_temps,
         "uptime": get_uptime(),
         "led": led.value()
     }
@@ -214,12 +274,14 @@ async def main():
 
     load_html(DASHBOARD_FILE)
     load_password(CONFIG_FILE)
+    one_wire.scan()
     connect_wifi()
 
     print("Starting server...")
     try:
         await asyncio.start_server(handle_client, "0.0.0.0", 80)
-        asyncio.create_task(update_temperatue())
+        asyncio.create_task(update_core_temperatue())
+        asyncio.create_task(update_onewire_temperatue())
 
         while True:
             await asyncio.sleep(3600)

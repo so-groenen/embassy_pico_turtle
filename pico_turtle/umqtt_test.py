@@ -1,13 +1,11 @@
 
 import network
 import utime
-from network import WLAN
 from umqtt.simple import MQTTClient
 import uasyncio as asyncio
 import machine
-import socket
 
- 
+
 class WifiCredentials:
     def __init__(self, filename: str) -> None:
         self.filename = filename
@@ -35,7 +33,8 @@ class WifiCredentials:
                 else:
                     print("Could not find")
         except OSError:
-            print(f"Could not find file {self.filename}  on the Pico filesystem.")
+            print(f"Could not find file {self.filename} on the Pico filesystem.")
+
 
 def connect_wifi(credentials: WifiCredentials):
     wlan = network.WLAN(network.STA_IF)
@@ -56,9 +55,8 @@ TOPIC_LED = b"api/led/status"
 
  
 
-# Callback function to handle received messages
-def sub_cb(topic, msg):
-    print(f"Received message: {msg} on topic: {topic}")
+def subscription_callback(topic, msg: bytes):
+    print(f"Received message: {msg.decode()} on topic: {topic.decode()}")
 
 async def main():
 
@@ -66,11 +64,8 @@ async def main():
     credentials.load()
     connect_wifi(credentials)
 
-    # 1. Initialize client
     client = MQTTClient(CLIENT_ID, SERVER, port = 1883, keepalive=60)
-    
-    # 2. Set callback and connect
-    client.set_callback(sub_cb)
+    client.set_callback(subscription_callback)
     try:
         client.connect()
     except Exception as e:
@@ -78,16 +73,13 @@ async def main():
         return
     print(f"Connected to {SERVER}")
 
-    # 3. Subscribe to topic
     client.subscribe(TOPIC)
     print(f"Subscribed to {TOPIC}")
 
     try:
         while True:
-            # 4. Check for incoming messages (non-blocking)
+
             client.check_msg()
-            
-            # 5. Publish a message
             print("Publishing message...")
             client.publish(TOPIC, b"Hello from MicroPython!")
             await asyncio.sleep(5)
