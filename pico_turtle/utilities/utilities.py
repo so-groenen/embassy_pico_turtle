@@ -22,21 +22,26 @@ class GuardLockValue:
 
 # ==== MQTT Measure & Publish ===== 
 
+def default_callback():
+    return -1
 
 class MQTTAsyncMeasure:
 
     INFINITE = 0
 
-    def __init__(self, topic: str) -> None:
-        self.topic            = topic
+    def __init__(self, pub_topic: str) -> None:
+        self.topic            = pub_topic
         self.measure          = GuardLockValue(0)
         self.config           = {
-            "measure_ms" : 1000,
-            "publish_ms" : 1000,
-            "callback": None,
+            "measure_ms"  : 1000,
+            "publish_ms"  : 1000,
+            "callback"    : default_callback,
+            "total_time_s": MQTTAsyncMeasure.INFINITE,
+            "qos": 0,
+            "units": "",
+            "start_msg": "",
+            "stop_msg": ""
         }
-        self.measure_delay_ms = 0
-        self.publish_delay_ms = 0
 
 
     async def make_measure(self, measure_cb, delay_ms: int):
@@ -44,29 +49,30 @@ class MQTTAsyncMeasure:
             await self.measure.write(measure_cb())
             await asyncio.sleep_ms(delay_ms)
     
-    async def publish_measure(self, client: MQTTClient, delay_ms: int, units: str = "", qos: int = 0, ):
+    async def publish_measure(self, client: MQTTClient, delay_ms: int, units: str, qos: int):
         while True:
             value = await self.measure.read()
             await client.publish(self.topic, f"{value}{units}", qos=qos)
             await asyncio.sleep_ms(delay_ms)
     
-    async def measure_and_send(self, client: MQTTClient, total_time_s: int = 0, units: str = "", stop_msg: str = ""):
+    async def measure_and_send(self, client: MQTTClient, total_time_s):
         if self.config["callback"] is None:
             raise ValueError("config[\"Callback\"] not set")
 
-        await client.publish(self.topic, f"START TAKING CORE TEMP", qos = 0)
+        await client.publish(self.topic, self.config["start_msg"], self.config["qos"])
 
         task1 = asyncio.create_task(self.make_measure(self.config["callback"], self.config["measure_ms"]))
-        task2 = asyncio.create_task(self.publish_measure(client, self.config["publish_ms"], units))
+        task2 = asyncio.create_task(self.publish_measure(client, self.config["publish_ms"], self.config["units"], self.config["qos"]))
 
         if total_time_s:
             await asyncio.sleep(total_time_s)
             task1.cancel()
             task2.cancel() 
-            await client.publish(self.topic, stop_msg, qos = 0)
+            await client.publish(self.topic, self.config["stop_msg"], qos = 0)
     
-    def launch_measure_publish_task(self, client: MQTTClient, total_time_s: int = 0, units: str = "", stop_msg: str = ""):
-        asyncio.create_task(self.measure_and_send(client, total_time_s, units, stop_msg))
+    def launch_measure_publish_task(self, client: MQTTClient):
+        asyncio.create_task(self.measure_and_send(client, self.config["total_time_s"]))
+        # asyncio.create_task(self.measure_and_send(client, total_time_s, units, stop_msg))
 
 
 

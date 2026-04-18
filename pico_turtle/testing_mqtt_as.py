@@ -8,16 +8,18 @@ from utilities import MQTTAsyncMeasure
 
 # ==== hardware =====
 sensor_temp = ADC(4)
-core_temp   = GuardLockValue(0)
+ 
 
-def compute_core_temperature():
+# Continous background measure: published on "api/universe"
+def measure_universe():
+    print("Measuring ... the answer is 42!")
+    return 42
+
+# Background measure: Only when queried on "api/temp/?" topic, result published on "api/temp/result"
+def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
     temp = 27 - (reading - 0.706) / 0.001721
     return round(temp, 2)
-
-def universe_measure():
-    print("Measuring ... the answer is 42!")
-    return 42
 
 
 # ==== MQTT ==== 
@@ -25,10 +27,11 @@ TOPIC_TEMP_RES   = "api/temp/result"
 TOPIC_TEMP_QUERY = "api/temp/?"
 TOPIC_UNIVERSE   = "api/universe"
 
-
-# ==== MQTT_as CONFIG ==== 
-credentials = WifiCredentials("credentials.txt")
+# ==== WIFI =====
+credentials = WifiCredentials("credentials.txt") # file must be on pico!
 credentials.load()
+
+# ==== mqtt_as CONFIG ==== 
 config['client_id'] = 'Molly'
 config['ssid']      = credentials.ssid()  # Optional on ESP8266
 config['wifi_pw']   = credentials.password()
@@ -38,14 +41,19 @@ config["queue_len"] = 1  # Use event interface with default queue size
 
 # ==== MQTT measures & publication loops ====
 core_temp_mqtt = MQTTAsyncMeasure(TOPIC_TEMP_RES)   #we will publish temps to result! (publish & subscribe on different channel to avoid infinite loop)
-core_temp_mqtt.config["callback"]    = compute_core_temperature
-core_temp_mqtt.config["measure_ms"]  = 1000
-core_temp_mqtt.config["publish_ms"]  = 2000
+core_temp_mqtt.config["callback"]     = measure_core_temperature #default callback returns -1
+core_temp_mqtt.config["measure_ms"]   = 1000#ms                  #default:  1000ms
+core_temp_mqtt.config["publish_ms"]   = 2000#ms                  #default:  1000ms
+core_temp_mqtt.config["total_time_s"] = 10#s                     #default:  0 => Infinity
+core_temp_mqtt.config["stop_msg"]     = "finished"               #optional
+
 
 answer_mqtt = MQTTAsyncMeasure(TOPIC_UNIVERSE)  
-answer_mqtt.config["callback"]    = universe_measure
-answer_mqtt.config["measure_ms"]  = 2000
-answer_mqtt.config["publish_ms"]  = 2000
+answer_mqtt.config["callback"]     = measure_universe
+answer_mqtt.config["measure_ms"]   = 2000#ms
+answer_mqtt.config["publish_ms"]   = 2000#ms
+answer_mqtt.config["units"]        = " spam and eggs"
+answer_mqtt.config["total_time_s"] =  MQTTAsyncMeasure.INFINITE # == 0
 
 
 # NOTE: async for uses generators, and awaits while the queue is empty!
@@ -56,7 +64,7 @@ async def message_reception(client: MQTTClient):  # Respond to incoming messages
         if topic.decode() == TOPIC_TEMP_QUERY:
             print("Measuring & Publishing core temperature in the background for 10 secs!")
 
-            core_temp_mqtt.launch_measure_publish_task(client, total_time_s = 10, stop_msg = "finished")
+            core_temp_mqtt.launch_measure_publish_task(client)
  
 async def startup(client: MQTTClient):  # Respond to connectivity being (re)established
     while True:
@@ -74,8 +82,8 @@ async def main(client: MQTTClient):
     
     for mqtt_tasks in (startup, message_reception):
         asyncio.create_task(mqtt_tasks(client))
-    answer_mqtt.launch_measure_publish_task(client, total_time_s = MQTTAsyncMeasure.INFINITE, units=" spam and eggs" )
 
+    answer_mqtt.launch_measure_publish_task(client)
     print("Running!")
     while True:
         await asyncio.sleep(5)
