@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "mpremote>=1.28.0",
+    "rshell>=0.0.36",
 ]
 
 [tool.uv.workspace]
