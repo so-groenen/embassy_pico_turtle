@@ -2,7 +2,7 @@ import utime
 import uasyncio as asyncio
 import network
 import machine, onewire, ds18x20, utime
-
+from mqtt_as import MQTTClient 
 
 
 # ==== Data Structures ====
@@ -19,6 +19,57 @@ class GuardLockValue:
     async def write(self, value):
         async with self.lock:
             self.value = value
+
+# ==== MQTT Measure & Publish ===== 
+
+
+class MQTTAsyncMeasure:
+
+    INFINITE = 0
+
+    def __init__(self, topic: str) -> None:
+        self.topic            = topic
+        self.measure          = GuardLockValue(0)
+        self.config           = {
+            "measure_ms" : 1000,
+            "publish_ms" : 1000,
+            "callback": None,
+        }
+        self.measure_delay_ms = 0
+        self.publish_delay_ms = 0
+
+
+    async def make_measure(self, measure_cb, delay_ms: int):
+        while True:
+            await self.measure.write(measure_cb())
+            await asyncio.sleep_ms(delay_ms)
+    
+    async def publish_measure(self, client: MQTTClient, delay_ms: int, units: str = "", qos: int = 0, ):
+        while True:
+            value = await self.measure.read()
+            await client.publish(self.topic, f"{value}{units}", qos=qos)
+            await asyncio.sleep_ms(delay_ms)
+    
+    async def measure_and_send(self, client: MQTTClient, total_time_s: int = 0, units: str = "", stop_msg: str = ""):
+        if self.config["callback"] is None:
+            raise ValueError("config[\"Callback\"] not set")
+
+        await client.publish(self.topic, f"START TAKING CORE TEMP", qos = 0)
+
+        task1 = asyncio.create_task(self.make_measure(self.config["callback"], self.config["measure_ms"]))
+        task2 = asyncio.create_task(self.publish_measure(client, self.config["publish_ms"], units))
+
+        if total_time_s:
+            await asyncio.sleep(total_time_s)
+            task1.cancel()
+            task2.cancel() 
+            await client.publish(self.topic, stop_msg, qos = 0)
+    
+    def launch_measure_publish_task(self, client: MQTTClient, total_time_s: int = 0, units: str = "", stop_msg: str = ""):
+        asyncio.create_task(self.measure_and_send(client, total_time_s, units, stop_msg))
+
+
+
 
 # ==== Wifi Helpers ====
 
@@ -59,10 +110,10 @@ def connect_wifi(credentials: WifiCredentials):
 
     print("Connecting to WiFi...")
     while not wlan.isconnected():
-        utime.sleep(1)
+        utime.sleep(5)
+        print("Reconnecting ...")
         wlan.disconnect()
         wlan.connect(credentials.ssid(), credentials.password())
-
     print("Connected:", wlan.ifconfig()[0])
 
 
