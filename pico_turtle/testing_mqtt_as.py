@@ -2,24 +2,13 @@
 from mqtt_as import MQTTClient, config # type: ignore
 import asyncio 
 from machine import ADC
-from utilities import GuardLockValue, WifiCredentials, connect_wifi
+from utilities import WifiCredentials, connect_wifi
 from utilities import MQTTAsyncMeasure
- 
+import json
 
 # ==== hardware =====
 sensor_temp = ADC(4)
  
-
-# Continous background measure: published on "api/universe"
-def measure_universe():
-    print("Measuring ... the answer is 42!")
-    return 42
-
-# Background measure: Only when queried on "api/temp/?" topic, result published on "api/temp/result"
-def measure_core_temperature():
-    reading = sensor_temp.read_u16() * 3.3 / 65535
-    temp = 27 - (reading - 0.706) / 0.001721
-    return round(temp, 2)
 
 
 # ==== MQTT ==== 
@@ -39,6 +28,26 @@ config['server']    = '192.168.178.52'    # Change to suit e.g. 'iot.eclipse.org
 config['port']      = 1883
 config["queue_len"] = 1  # Use event interface with default queue size
 
+
+
+
+
+# Continous background measure: published on "api/universe"
+async def measure_universe():
+    print("Measuring ... the answer is 42!")
+    data = {
+        "type" : "sensor data",
+        "value1": 42,
+        "value2": 1337,
+    }
+    return json.dumps(data)
+
+# Background measure: Only when queried on "api/temp/?" topic, result published on "api/temp/result"
+async def measure_core_temperature():
+    reading = sensor_temp.read_u16() * 3.3 / 65535
+    temp = 27 - (reading - 0.706) / 0.001721
+    return round(temp, 2)
+
 # ==== MQTT measures & publication loops ====
 core_temp_mqtt = MQTTAsyncMeasure(TOPIC_TEMP_RES)   #we will publish temps to result! (publish & subscribe on different channel to avoid infinite loop)
 core_temp_mqtt.config["callback"]     = measure_core_temperature #default callback returns -1
@@ -52,7 +61,6 @@ answer_mqtt = MQTTAsyncMeasure(TOPIC_UNIVERSE)
 answer_mqtt.config["callback"]     = measure_universe
 answer_mqtt.config["measure_ms"]   = 2000#ms
 answer_mqtt.config["publish_ms"]   = 2000#ms
-answer_mqtt.config["units"]        = " spam and eggs"
 answer_mqtt.config["total_time_s"] =  MQTTAsyncMeasure.INFINITE # == 0
 
 

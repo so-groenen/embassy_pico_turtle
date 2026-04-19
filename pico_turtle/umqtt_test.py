@@ -4,48 +4,7 @@ import utime
 from umqtt.simple import MQTTClient
 import uasyncio as asyncio
 import machine
-
-
-class WifiCredentials:
-    def __init__(self, filename: str) -> None:
-        self.filename = filename
-        self._ssid     = ""
-        self._password = ""
-    
-    def ssid(self):
-        if not self._ssid:
-            raise FileNotFoundError("SSID is empty")
-        return self._ssid
-    
-    def password(self):
-        if not self._password:
-            raise FileNotFoundError("password is empty")
-        return self._password
-
-    def load(self): 
-        try:
-            with open(self.filename) as fd:
-                lines = fd.readlines()
-                if(len(lines)>1):
-                    self._ssid     = lines[0].strip()
-                    self._password = lines[1].strip()
-                    print(f"Password loaded: File {self.filename} found and loaded successfully!")
-                else:
-                    print("Could not find")
-        except OSError:
-            print(f"Could not find file {self.filename} on the Pico filesystem.")
-
-
-def connect_wifi(credentials: WifiCredentials):
-    wlan = network.WLAN(network.STA_IF)
-    wlan.active(True)
-    wlan.connect(credentials.ssid(), credentials.password())
-
-    print("Connecting to WiFi...")
-    while not wlan.isconnected():
-        utime.sleep(1)
-
-    print("Connected:", wlan.ifconfig()[0])
+from utilities import WifiCredentials, connect_wifi
 
 # MQTT Configuration
 SERVER    =  "192.168.178.52" # You can use test.mosquitto.org or others
