@@ -1,5 +1,7 @@
 import socket
 import json
+import sqlite3
+from datetime import datetime
 
 from fastapi import FastAPI, WebSocket
 from typing import Any
@@ -25,17 +27,36 @@ ONEWIRE_NUM_POINTS = 50
 
 # ==== data structures ====
 ws_client_list: list[WebSocket]   = []
-onewire_temps_queue: PopPushDeque = PopPushDeque(ONEWIRE_NUM_POINTS)
+onewire_temps_queue: PopPushDeque = PopPushDeque(ONEWIRE_NUM_POINTS) # Pop left followed by push right 
+
+
+# ==== SQL ====
+conn   = sqlite3.connect("onewire.db", check_same_thread=False)
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS temperatures (
+    time TEXT,
+    value REAL
+)
+""")
+conn.commit()
+
+def save_to_db(temp):
+    cursor.execute(
+        "INSERT INTO temperatures VALUES (?, ?)",
+        (datetime.now().isoformat(), temp)
+    )
+    conn.commit()
+
 
 # ==== utilities ====
-
  
-
 def load_html(filename):
     global HTML_DASHOBARD           
     try:
         with open(filename) as fd:
-            HTML_DASHOBARD          = fd.read()
+            HTML_DASHOBARD = fd.read()
         print(f"File {filename} found and loaded successfully!")
     except OSError:
         print(f"Could not find {filename}.")
@@ -77,6 +98,7 @@ def make_updated_temperature_json(payload: str) -> dict:
         return {}
     
     one_wire_temp = data["onewire"]
+    save_to_db(one_wire_temp)
 
     onewire_temps_queue.insert(one_wire_temp)
     data["onewire"] = onewire_temps_queue.data()
