@@ -15,16 +15,17 @@ DASHBOARD_FILE          = "dashboard_sensors.html"
 TOPIC_SENSORS           = "api/sensors"
 TOPIC_LED_RESULT        = "api/led/result"
 TOPIC_LED_ACTION        = "api/led/?"
-
 MQTT_CLIENT             = {
     "hostname"   : "localhost", 
     "port"       : 1883,
     "keep_alive" : 60
 }
 
+ONEWIRE_NUM_POINTS = 50
+
 # ==== data structures ====
 ws_client_list: list[WebSocket]   = []
-onewire_temps_queue: PopPushDeque = PopPushDeque(10)
+onewire_temps_queue: PopPushDeque = PopPushDeque(ONEWIRE_NUM_POINTS)
 
 # ==== utilities ====
 
@@ -63,7 +64,7 @@ async def websocket_to_mqtt_router(message: str, topic: str):
     async with aiomqtt.Client(**MQTT_CLIENT) as client:
         await client.publish(topic, message.encode())
 
-def make_type_payload_dict(type: str, payload: Any) ->dict:
+def make_type_payload_dict(type: str, payload: Any) -> dict:
     return {
         "type"    : type,
         "payload" : payload
@@ -76,16 +77,11 @@ def make_updated_temperature_json(payload: str) -> dict:
         return {}
     
     one_wire_temp = data["onewire"]
-    core_temp     = data["core"]
 
     onewire_temps_queue.insert(one_wire_temp)
+    data["onewire"] = onewire_temps_queue.data()
  
-    new_payload = {
-        "core"    : core_temp,
-        "onewire" : onewire_temps_queue.data()
-    }
-    return make_type_payload_dict("sensors", new_payload)
-
+    return data
 
 def led_status_response(payload: str) -> dict:
     return make_type_payload_dict("led_status", payload)

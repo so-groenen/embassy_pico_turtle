@@ -2,23 +2,100 @@
 <html>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.js"></script>
 <head>
-    <title>Temperature Dashboard</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Pico Dashboard!</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 15px;
+            margin: 10px auto;
+            border-radius: 10px;
+            max-width: 300px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .value {
+            font-size: 1.5em;
+            margin-top: 5px;
+        }
+
+        button {
+            margin-top: 20px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            background: #38bdf8;
+            color: black;
+            font-size: 1em;
+            cursor: pointer;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+        .chart-container {
+            width: 90%;
+            max-width: 1200px;
+            height: 500px;
+            margin: 20px auto;
+        }
+        canvas {
+            margin: 10px auto;
+           background-color: white;
+        }
+    </style>
 </head>
+
 <body>
-    <h1>Live Temperatures!</h1>
-    <div id="temp">Waiting...</div>
-    <div>status: 
-        <p id="ledStatus"> </p>
+    <h1> Pico Dashboard</h1>
+
+    <div class="card">
+        <div> Pico CPU temperature</div>
+        <div class="value" id="temp">--</div>
     </div>
 
-    <button id="led2">Toggle LED 2</button>
-    <button id="led11" >Toggle LED 11</button>
+    <div class="card">
+        <div> Uptime</div>
+        <div class="value" id="uptime">--</div>
+    </div>
 
-    <button onclick="refresh()">refresh</button>
+    <div class="card">
+        <div> LED Hardware response</div>
+        <div class="value" id="ledStatus">--</div>
+    </div>
+    <button onclick="toggleLED(2)">Toggle LED</button>
 
-    <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
+    <h2>One Wire temperature</h2>
+    <div class="chart-container">
+        <canvas id="myChart"></canvas>
+        <button onclick="changeMaxYAxis(10)">MaxnTemp +10</button>
+        <button onclick="changeMaxYAxis(-10)">MaxTemp -10</button>
 
-    <script>
+        <button onclick="changeMinYAxis(+10)">MinTemp +10</button>
+        <button onclick="changeMinYAxis(-10)">MinTemp -10</button>
+    </div>
+
+    <!-- <canvas id="myChart" style="width:100%;max-width:700px"></canvas> -->
+
+
+ 
+ <script>
 
         // websockets
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -26,14 +103,14 @@
         const ws       = new WebSocket(wsUrl);
         
         // Temperature graph
-        const numPoints = 10;
+        const numPoints = 50;
 
         let xValues = new Array(numPoints)
         for(let i=0; i < numPoints; i++)
         {
             xValues[i] = i;
         }
-
+        let fonts = getFontSizes();
         // we want chart to be constructed once!
         const ctx   = document.getElementById('myChart').getContext('2d');
         let myChart = new Chart(ctx, {
@@ -49,19 +126,78 @@
                 }]
             },
             options: {
-                legend: {display: false},
+                legend: { display: false },
                 scales: {
-                yAxes: [{ticks: {min: 10, max:50}}],
+                    yAxes: [{
+                        ticks: {
+                            min: 10,
+                            max: 50,
+                            fontSize: fonts.tick
+                        },
+                        scaleLabel: {
+                            display: true,
+                            labelString: "Temperature (°C)",
+                            fontSize: fonts.label
+                        }
+                    }],
+                    xAxes: [{
+                        ticks: {
+                            fontSize: fonts.tick
+                        },
+                        scaleLabel: {
+                            display: true,
+                            labelString: "Time (seconds)",
+                            fontSize: fonts.label
+                        }
+                    }]
                 }
-            }
+                }
             });
         
-        const led2  = document.getElementById('led2');
-        const led11 = document.getElementById('led11');
+        function getFontSizes() 
+        {
+            const width = window.innerWidth;
+            if (width < 500)
+            {
+                return { tick: 10, label: 12 };
+            }else if (width < 900)
+            {
+                return { tick: 14, label: 16 };
+            } else 
+            {
+                return { tick: 18, label: 20 };
+            }
+        }
 
-        led2.addEventListener('click', () => toggleLED(2));
-        led11.addEventListener('click', () => toggleLED(11));
+        window.addEventListener('resize', () => 
+        {
+            let fonts = getFontSizes();
 
+            myChart.options.scales.yAxes[0].ticks.fontSize      = fonts.tick;
+            myChart.options.scales.yAxes[0].scaleLabel.fontSize = fonts.label;
+
+            myChart.options.scales.xAxes[0].ticks.fontSize      = fonts.tick;
+            myChart.options.scales.xAxes[0].scaleLabel.fontSize = fonts.label;
+
+            myChart.update();
+        });
+
+        function changeMaxYAxis(delta)
+        {
+            let yAxis = myChart.options.scales.yAxes[0].ticks;
+            // yAxis.min += delta;
+            yAxis.max += delta;
+
+            myChart.update();
+        }
+
+        function changeMinYAxis(delta)
+        {
+            let yAxis = myChart.options.scales.yAxes[0].ticks;
+            yAxis.min += delta;
+
+            myChart.update();
+        }
 
         function toggleLED(val) 
         {
@@ -83,9 +219,10 @@
             const data = JSON.parse(event.data);
             if (data.type === "sensors")
             {
-                const tempArray = data.payload.onewire;
+                const tempArray = data.onewire;
                 
-                document.getElementById('temp').textContent = "Core temp: " + data.payload.core;
+                document.getElementById('temp').textContent = "Core temp: " + data.core + "°C";
+                document.getElementById('uptime').textContent = data.uptime;
 
                 myChart.data.datasets[0].data = tempArray;
                 myChart.update();
@@ -98,6 +235,27 @@
             }
         };
     </script>
-    
+
 </body>
+
+<!-- <body>
+
+
+    <h1>Live Temperatures!</h1>
+    <div id="temp">Waiting...</div>
+    <div>status: 
+        <p id="ledStatus"> </p>
+    </div>
+
+    <button id="led2">Toggle LED 2</button>
+    <button id="led11" >Toggle LED 11</button>
+
+    <button onclick="refresh()">refresh</button>
+
+    <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
+
+</body> -->
+
+   
+    
 </html>

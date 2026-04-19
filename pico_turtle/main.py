@@ -2,6 +2,7 @@
 from mqtt_as import MQTTClient, config # type: ignore
 import asyncio 
 import machine 
+import utime
 from utilities import WifiCredentials, connect_wifi
 from utilities import MQTTAsyncMeasure
 from utilities import OneWire
@@ -12,6 +13,7 @@ sensor_temp = machine.ADC(4)
 one_wire    = OneWire(machine.Pin(3))
 led2        = machine.Pin(2, machine.Pin.OUT) 
 led11       = machine.Pin(11, machine.Pin.OUT) 
+start_time     = utime.ticks_ms()
 
 def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
@@ -24,10 +26,18 @@ async def toggle_led(led: machine.Pin):
     led.toggle()
     return led.value()
 
+def get_uptime():
+    ms = utime.ticks_diff(utime.ticks_ms(), start_time)
+    s = ms // 1000
+    m = s // 60
+    h = m // 60
+    return f"{h}h {m%60}m {s%60}s"
+
 # Continous background measure: published on "api/sensors"
 async def measure_sensors(args):
     data = {
         "type"   : "sensors",
+        "uptime" : get_uptime(),
         "onewire": await one_wire.read_async(),
         "core"   : measure_core_temperature(),
     }
