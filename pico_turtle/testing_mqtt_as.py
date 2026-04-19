@@ -33,7 +33,10 @@ config["queue_len"] = 1  # Use event interface with default queue size
 
 
 # Continous background measure: published on "api/universe"
-async def measure_universe():
+async def measure_universe(args):
+    if args:
+        print(args)
+
     print("Measuring ... the answer is 42!")
     data = {
         "type" : "sensor data",
@@ -43,7 +46,10 @@ async def measure_universe():
     return json.dumps(data)
 
 # Background measure: Only when queried on "api/temp/?" topic, result published on "api/temp/result"
-async def measure_core_temperature():
+async def measure_core_temperature(args):
+    if args:
+        print(args)
+
     reading = sensor_temp.read_u16() * 3.3 / 65535
     temp = 27 - (reading - 0.706) / 0.001721
     return round(temp, 2)
@@ -72,7 +78,7 @@ async def message_reception(client: MQTTClient):  # Respond to incoming messages
         if topic.decode() == TOPIC_TEMP_QUERY:
             print("Measuring & Publishing core temperature in the background for 10 secs!")
 
-            core_temp_mqtt.launch_measure_publish_task(client)
+            core_temp_mqtt.launch_measure_publish_task(client, "got message")
  
 async def startup(client: MQTTClient):  # Respond to connectivity being (re)established
     while True:

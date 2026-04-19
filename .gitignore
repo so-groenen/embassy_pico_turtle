@@ -8,3 +8,6 @@ asyncio_led_web_app.py
 test.py
 umqtt
 mqtt_as
+
+pico_turtle/pico_one_wire_restapi.py
+pico_turtle/one_wire_example.py

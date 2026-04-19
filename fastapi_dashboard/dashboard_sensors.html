@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.js"></script>
+<head>
+    <title>Temperature Dashboard</title>
+</head>
+<body>
+    <h1>Live Temperatures!</h1>
+    <div id="temp">Waiting...</div>
+    <div>status: 
+        <p id="ledStatus"> </p>
+    </div>
+
+    <button id="led2">Toggle LED 2</button>
+    <button id="led11" >Toggle LED 11</button>
+
+    <button onclick="refresh()">refresh</button>
+
+    <canvas id="myChart" style="width:100%;max-width:700px"></canvas>
+
+    <script>
+
+        // websockets
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl    = protocol + "//" + window.location.host + "/ws";
+        const ws       = new WebSocket(wsUrl);
+        
+        // Temperature graph
+        const numPoints = 10;
+
+        let xValues = new Array(numPoints)
+        for(let i=0; i < numPoints; i++)
+        {
+            xValues[i] = i;
+        }
+
+        // we want chart to be constructed once!
+        const ctx   = document.getElementById('myChart').getContext('2d');
+        let myChart = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: xValues,
+                datasets: [{
+                fill: false,
+                lineTension: 0,
+                backgroundColor: "rgba(0,0,255,1.0)",
+                borderColor: "rgba(0,0,255,0.1)",
+                data: []
+                }]
+            },
+            options: {
+                legend: {display: false},
+                scales: {
+                yAxes: [{ticks: {min: 10, max:50}}],
+                }
+            }
+            });
+        
+        const led2  = document.getElementById('led2');
+        const led11 = document.getElementById('led11');
+
+        led2.addEventListener('click', () => toggleLED(2));
+        led11.addEventListener('click', () => toggleLED(11));
+
+
+        function toggleLED(val) 
+        {
+            const clickMsg = {
+                type: "click",
+                value: val
+            };
+            ws.send(JSON.stringify(clickMsg));
+        }
+
+        function refresh() 
+        {
+            document.getElementById('ledStatus').textContent = "status:";
+        }
+
+
+        ws.onmessage = (event) => 
+        {
+            const data = JSON.parse(event.data);
+            if (data.type === "sensors")
+            {
+                const tempArray = data.payload.onewire;
+                
+                document.getElementById('temp').textContent = "Core temp: " + data.payload.core;
+
+                myChart.data.datasets[0].data = tempArray;
+                myChart.update();
+            }
+            else if (data.type === "led_status")
+            {
+                const status = data.payload;
+                const state  = status == 1 ? "On" : "Off";
+                document.getElementById('ledStatus').textContent = state;
+            }
+        };
+    </script>
+    
+</body>
+</html>

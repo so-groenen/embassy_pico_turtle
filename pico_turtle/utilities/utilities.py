@@ -22,7 +22,7 @@ class GuardLockValue:
 
 # ==== MQTT Measure & Publish ===== 
 
-async def default_callback():
+async def default_callback(args):
     return -1
 
 class MQTTAsyncMeasure:
@@ -43,10 +43,9 @@ class MQTTAsyncMeasure:
             "stop_msg"    : ""
         }
 
-
-    async def make_measure(self, measure_coro, delay_ms: int):
+    async def make_measure(self, measure_coro, delay_ms: int, args = None):
         while True:
-            result = await measure_coro()
+            result = await measure_coro(args)
             await self.measure.write(result)
             await asyncio.sleep_ms(delay_ms)
     
@@ -56,23 +55,25 @@ class MQTTAsyncMeasure:
             await client.publish(self.topic, f"{value}{units}", qos=qos)
             await asyncio.sleep_ms(delay_ms)
     
-    async def measure_and_send(self, client: MQTTClient, total_time_s):
+    async def measure_and_send(self, client: MQTTClient, total_time_s, args = None):
         if self.config["callback"] is None:
-            raise ValueError("config[\"Callback\"] not set")
+            raise OSError("config[\"Callback\"] not set")
 
-        await client.publish(self.topic, self.config["start_msg"], self.config["qos"])
+        if self.config["start_msg"]:
+            await client.publish(self.topic, self.config["start_msg"], self.config["qos"])
 
-        task1 = asyncio.create_task(self.make_measure(self.config["callback"], self.config["measure_ms"]))
+        task1 = asyncio.create_task(self.make_measure(self.config["callback"], self.config["measure_ms"], args))
         task2 = asyncio.create_task(self.publish_measure(client, self.config["publish_ms"], self.config["units"], self.config["qos"]))
 
         if total_time_s:
             await asyncio.sleep(total_time_s)
             task1.cancel()
             task2.cancel() 
-            await client.publish(self.topic, self.config["stop_msg"], qos = 0)
+            if self.config["stop_msg"]:
+                await client.publish(self.topic, self.config["stop_msg"], qos = 0)
     
-    def launch_measure_publish_task(self, client: MQTTClient):
-        return asyncio.create_task(self.measure_and_send(client, self.config["total_time_s"]))
+    def launch_measure_publish_task(self, client: MQTTClient, measure_args = None):
+        return asyncio.create_task(self.measure_and_send(client, self.config["total_time_s"], measure_args))
  
 
 
@@ -99,7 +100,7 @@ class WifiCredentials:
         try:
             with open(self.filename) as fd:
                 lines = fd.readlines()
-                if(len(lines)>1):
+                if len(lines):
                     self._ssid     = lines[0].strip()
                     self._password = lines[1].strip()
                     print(f"Password loaded: File {self.filename} found and loaded successfuly!")
@@ -135,11 +136,14 @@ class OneWire:
         self.roms = self.ds_sensor.scan()
         if self.roms:  
             self.rom0 = self.roms[0]
-        print("Found DS devices: ", self.roms)
-
+            print("Found DS devices: ", self.roms)
+            return True
+        else:
+            return False
+        
     def read(self, sleep_ms = 750):
         if not self.roms:
-            raise ModuleNotFoundError("no rom found!")
+            raise OSError("no rom found!")
         
         self.ds_sensor.convert_temp()
         utime.sleep_ms(sleep_ms)
@@ -147,7 +151,7 @@ class OneWire:
     
     async def read_async(self, sleep_ms = 750):
         if len(self.roms) == 0:
-            raise ModuleNotFoundError("no rom found!")
+            raise OSError("no rom found!")
         
         self.ds_sensor.convert_temp()
         await asyncio.sleep_ms(sleep_ms)

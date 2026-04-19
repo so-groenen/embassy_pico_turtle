@@ -10,32 +10,33 @@ import json
 # ==== hardware =====
 sensor_temp = machine.ADC(4)
 one_wire    = OneWire(machine.Pin(3))
+led2        = machine.Pin(2, machine.Pin.OUT) 
+led11       = machine.Pin(11, machine.Pin.OUT) 
 
-
-async def measure_core_temperature():
+def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
     temp = 27 - (reading - 0.706) / 0.001721
     return round(temp, 2)
 
 
-# Continous background measure: published on "api/universe"
-def measure_universe():
-    print("Measuring ... the answer is 42!")
+# ==== MQTT "Measures" ==== 
+async def toggle_led(led: machine.Pin):
+    led.toggle()
+    return led.value()
+
+# Continous background measure: published on "api/sensors"
+async def measure_sensors(args):
     data = {
-        "type" : "sensor data",
-        "value1": 42,
-        "value2": 1337,
+        "type"   : "sensors",
+        "onewire": await one_wire.read_async(),
+        "core"   : measure_core_temperature(),
     }
     return json.dumps(data)
-
-# Background measure: Only when queried on "api/temp/?" topic, result published on "api/temp/result"
  
-
-
-# ==== MQTT ==== 
-TOPIC_TEMP_RES   = "api/temp/result"
-TOPIC_TEMP_QUERY = "api/temp/?"
-TOPIC_UNIVERSE   = "api/universe"
+# ==== MQTT Topics ==== 
+TOPIC_LED_RES   = "api/led/result"
+TOPIC_LED_QUERY = "api/led/?"
+TOPIC_SENSORS   = "api/sensors"
 
 # ==== WIFI =====
 credentials = WifiCredentials("credentials.txt") # file must be on pico!
@@ -50,19 +51,19 @@ config['port']      = 1883
 config["queue_len"] = 1  # Use event interface with default queue size
 
 # ==== MQTT measures & publication loops ====
-core_temp_mqtt = MQTTAsyncMeasure(TOPIC_TEMP_RES)   #we will publish temps to result! (publish & subscribe on different channel to avoid infinite loop)
-core_temp_mqtt.config["callback"]     = measure_core_temperature #default callback returns -1
-core_temp_mqtt.config["measure_ms"]   = 1000#ms                  #default:  1000ms
-core_temp_mqtt.config["publish_ms"]   = 2000#ms                  #default:  1000ms
-core_temp_mqtt.config["total_time_s"] = 10#s                     #default:  0 => Infinity
-core_temp_mqtt.config["stop_msg"]     = "finished"               #optional
+led_mqtt = MQTTAsyncMeasure(TOPIC_LED_RES)   #we will publish temps to result! (publish & subscribe on different channel to avoid infinite loop)
+led_mqtt.config["callback"]     = toggle_led #default callback returns -1
+led_mqtt.config["measure_ms"]   = 1000#s     #default:  1000ms
+led_mqtt.config["publish_ms"]   = 1000#ms    #default:  1000ms
+led_mqtt.config["total_time_s"] = 10#s       #default:  0 => Infinity
+led_mqtt.config["stop_msg"]     = "finished" #optional
 
 
-answer_mqtt = MQTTAsyncMeasure(TOPIC_UNIVERSE)  
-answer_mqtt.config["callback"]     = measure_universe
-answer_mqtt.config["measure_ms"]   = 2000#ms
-answer_mqtt.config["publish_ms"]   = 2000#ms
-answer_mqtt.config["total_time_s"] =  MQTTAsyncMeasure.INFINITE # == 0
+background_mqtt_sensors = MQTTAsyncMeasure(TOPIC_SENSORS)  
+background_mqtt_sensors.config["callback"]     = measure_sensors
+background_mqtt_sensors.config["measure_ms"]   = 2000#ms
+background_mqtt_sensors.config["publish_ms"]   = 2000#ms
+background_mqtt_sensors.config["total_time_s"] = MQTTAsyncMeasure.INFINITE # == 0
 
 
 # NOTE: async for uses generators, and awaits while the queue is empty!
@@ -70,16 +71,18 @@ async def message_reception(client: MQTTClient):  # Respond to incoming messages
     async for topic, msg, _ in client.queue: # type: ignore
         print(f"topic: {topic.decode()} => {msg.decode()}")
 
-        if topic.decode() == TOPIC_TEMP_QUERY:
+        if topic.decode() == TOPIC_LED_QUERY:
             print("Measuring & Publishing core temperature in the background for 10 secs!")
+            if msg.decode() == "11":
+                led_mqtt.launch_measure_publish_task(client, led11)
+            if msg.decode() == "2":
+                led_mqtt.launch_measure_publish_task(client, led2)
 
-            core_temp_mqtt.launch_measure_publish_task(client)
- 
 async def startup(client: MQTTClient):  # Respond to connectivity being (re)established
     while True:
         await client.up.wait()  # Wait on an Event
         client.up.clear()
-        await client.subscribe(TOPIC_TEMP_QUERY, qos=1)  # renew subscriptions
+        await client.subscribe(TOPIC_LED_QUERY, qos=1)  # renew subscriptions
 
 
 async def main(client: MQTTClient):
@@ -89,10 +92,11 @@ async def main(client: MQTTClient):
         print(f"Error: {e}")
         return
     
+    one_wire.scan()
     for mqtt_tasks in (startup, message_reception):
         asyncio.create_task(mqtt_tasks(client))
 
-    answer_mqtt.launch_measure_publish_task(client)
+    background_mqtt_sensors.launch_measure_publish_task(client)
     print("Running!")
     while True:
         await asyncio.sleep(5)
