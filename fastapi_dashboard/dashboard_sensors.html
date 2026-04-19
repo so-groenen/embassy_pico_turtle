@@ -49,7 +49,7 @@
         button:active {
             transform: scale(0.98);
         }
-        .chart-container {
+        /* .chart-container {
             width: 90%;
             max-width: 1200px;
             height: 500px;
@@ -58,7 +58,77 @@
         canvas {
             margin: 10px auto;
            background-color: white;
+            } */
+        .chart-container {
+            position: relative;
+            width: 90%;
+            max-width: 1200px;
+            height: 500px;
+            margin: 20px auto;
         }
+
+        .chart-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+        background-color: white;
+        }
+        /* Control groups */
+        .y-control {
+            position: absolute;
+            left: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        /* Top and bottom placement */
+        .y-control.top {
+            top: 10px;
+        }
+
+        .y-control.bottom {
+            bottom: 10px;
+        }
+
+        .arrow {           /*work around to unset global button!*/
+            all: unset;               
+            display: inline-block;
+            width: 0;
+            height: 0;
+            cursor: pointer;
+        }
+        /* Triangle buttons */
+        .arrow {
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            cursor: pointer;
+            opacity: 0.8;
+            transition: transform 0.15s, opacity 0.2s;
+        }
+
+        /* Up triangle */
+        .arrow.up {
+            border-bottom: 16px solid #38bdf8;
+        }
+
+        /* Down triangle */
+        .arrow.down {
+            border-top: 16px solid #38bdf8;
+        }
+
+        /* Hover effect */
+        .arrow:hover {
+            opacity: 1;
+            transform: scale(1.2);
+        }
+
+        /* Click effect */
+        .arrow:active {
+            transform: scale(0.95);
+        }
+
     </style>
 </head>
 
@@ -83,12 +153,16 @@
 
     <h2>One Wire temperature</h2>
     <div class="chart-container">
+        <div class="y-control top">
+            <button class="arrow up"   onclick="changeMaxYAxis(5)" title="MaxTemp +5"></button>
+            <button class="arrow down" onclick="changeMaxYAxis(-5)" title="MaxTemp -5"></button>
+        </div>
         <canvas id="myChart"></canvas>
-        <button onclick="changeMaxYAxis(5)">MaxnTemp +5</button>
-        <button onclick="changeMaxYAxis(-5)">MaxTemp -5</button>
 
-        <button onclick="changeMinYAxis(+5)">MinTemp +5</button>
-        <button onclick="changeMinYAxis(-5)">MinTemp -5</button>
+        <div class="y-control bottom">
+            <button class="arrow up"   onclick="changeMinYAxis(5)" title="MinTemp +5"></button>
+            <button class="arrow down" onclick="changeMinYAxis(-5)" title="MinTemp -5"></button>
+        </div>
     </div>
 
     <!-- <canvas id="myChart" style="width:100%;max-width:700px"></canvas> -->
