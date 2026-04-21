@@ -1,5 +1,4 @@
 config.rs
 garbage
 target
-/src/bin/
 *.lock
