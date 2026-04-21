@@ -7,50 +7,20 @@
 #![no_main]
 use defmt::*;
 use embassy_executor::Spawner;
-use embassy_rp::{Peri, PeripheralType, bind_interrupts};
+use embassy_rp::{Peri, bind_interrupts};
 use embassy_rp::peripherals::{PIN_3, PIO0};
-use embassy_rp::pio::{Common, Instance, InterruptHandler, Pio, PioPin, StateMachine};
+use embassy_rp::pio::{Common, Instance, InterruptHandler, Pio, StateMachine};
 use embassy_rp::pio_programs::onewire::{PioOneWire, PioOneWireProgram, PioOneWireSearch};
+use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use embassy_sync::mutex::Mutex;
+
 use embassy_time::{Duration, Timer};
-use heapless::Vec;
 use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;
 });
-
-// struct OneWireThingy<'a, PIO> where PIO: Instance
-// {
-//     device: Option<u64>,
-//     onewire: PioOneWire<'a, PIO,0>
-// }
-
-// impl<PIO> OneWireThingy<'_,PIO0> where PIO0: Instance
-// {
-//     fn new(pio: Pio<'_, PIO0>, gpio: Peri<'static, PIN_3> ) -> Self 
-//     {
-//         let prg = PioOneWireProgram::new(&mut pio.common);
-//         let mut onewire = PioOneWire::new(&mut pio.common, pio.sm0, gpio, &prg);
-//         Self { device: None, onewire }
-//     }
-//     fn scan(&mut self)
-//     {
-//         let mut search = PioOneWireSearch::new();
-//         if !search.is_finished() 
-//         {
-//             if let Some(address) = search.next(&mut onewire).await 
-//             {
-//                 if crc8(&address.to_le_bytes()) == 0 {
-//                     info!("Found address: {:x}", address);
-//                     let _ = device.insert(address);
-//                 } else {
-//                     warn!("Found invalid address: {:x}", address);
-//                 }
-//             }
-//         }
-//     }
-// }
-
+ 
 struct OneWire<'a, PIO> where PIO: Instance
 {
     onewire: PioOneWire<'a, PIO, 0>,
@@ -58,6 +28,9 @@ struct OneWire<'a, PIO> where PIO: Instance
     device_addr: Option<[u8; 8]>,
 }
 
+
+#[derive(Debug, PartialEq, Eq)]
+#[derive(defmt::Format)]
 enum OneWireError
 {
     NoDevice,
@@ -74,6 +47,11 @@ impl<'a, PIO: Instance> OneWire<'a, PIO>
 
         Self { onewire, device: None, device_addr: None }
     }
+    fn reset(&mut self)
+    {
+        self.device      = None;
+        self.device_addr = None;
+    }
     #[inline(always)]
     fn set_device_addr(&mut self)
     {
@@ -82,23 +60,24 @@ impl<'a, PIO: Instance> OneWire<'a, PIO>
     }
     async fn scan(&mut self) -> Result<u64, OneWireError>
     {
+        self.reset();
         let mut search = PioOneWireSearch::new();
-        if !search.is_finished() 
+        // if !search.is_finished() 
+        // {
+        if let Some(address) = search.next(&mut self.onewire).await 
         {
-            if let Some(address) = search.next(&mut self.onewire).await 
+            if crc8(&address.to_le_bytes()) == 0 
             {
-                if crc8(&address.to_le_bytes()) == 0 
-                {
-                    let _ = self.device.insert(address);
-                    self.set_device_addr();
-                    return self.device.ok_or(OneWireError::NoDevice);
-                }
-                else 
-                {
-                    return Err(OneWireError::InvalidAdress(address));
-                }
+                let _ = self.device.insert(address);
+                self.set_device_addr();
+                return self.device.ok_or(OneWireError::NoDevice);
+            }
+            else 
+            {
+                return Err(OneWireError::InvalidAdress(address));
             }
         }
+        // }
         self.device.ok_or(OneWireError::NoDevice)
     }
     async fn read_temp(&mut self) -> Result<f32, OneWireError>
@@ -135,156 +114,118 @@ impl<'a, PIO: Instance> OneWire<'a, PIO>
     }
 }
 
+type OneWireDataGpio = Peri<'static, PIN_3>;
+
 #[embassy_executor::task]
-async fn measure_temp(gpio: Peri<'static, PIN_3>, mut pio: Pio<'static, PIO0>)
+async fn scan_and_measure_temp(gpio: OneWireDataGpio, mut pio: Pio<'static, PIO0>)
 {
-    // let mut pio = Pio::new(p.PIO0, Irqs);
+    let mut onewire = OneWire::new(gpio, &mut pio.common, pio.sm0);
 
-    let mut krkr = OneWire::new(gpio, &mut pio.common, pio.sm0);
-
-    match krkr.scan().await
+    match onewire.scan().await
     {
         Ok(address) => info!("Found at addr: {:02x}", address),
-        Err(e)      => info!("No device found") 
+        Err(e)      => 
+        {
+            warn!("Error: {:?}", e);
+            return;
+        } 
     }
 
-    // let prg = PioOneWireProgram::new(&mut pio.common);
-    // let mut onewire = PioOneWire::new(&mut pio.common, pio.sm0, gpio, &prg);
-
-    // info!("Starting onewire search");
-
-    // let mut device: Option<u64> = None;
-    // let mut search = PioOneWireSearch::new();
-    // // for _ in 0..10 
-    // // {
-    // if !search.is_finished() 
-    // {
-    //     if let Some(address) = search.next(&mut onewire).await 
-    //     {
-    //         if crc8(&address.to_le_bytes()) == 0 {
-    //             info!("Found address: {:x}", address);
-    //             let _ = device.insert(address);
-    //         } else {
-    //             warn!("Found invalid address: {:x}", address);
-    //         }
-    //     }
-    // }
-    // // }
-    // match device
-    // {
-    //     Some(_) => info!("Search done, found devices"),
-    //     None    => info!("No device found"),
-        
-    // };
 
     loop
     {
-        if let Ok(temp_celsius) = krkr.read_temp().await
+        match onewire.read_temp().await
         {
-            info!("Got: {:?}", temp_celsius)
+            Ok(temp_celsius) => info!("Got: {:?} °C", temp_celsius),
+            Err(e)           => warn!("Could not read temp: {:?}", e)
+        }        
+
+        if let Err(e) = onewire.scan().await
+        {
+            error!("Probe disconnected, aborting: {:?}", e);
+            return;
         }
-        // if device.is_some()
-        // {
-        //     let device_id_addr = device.map(|v| v.to_le_bytes())
-        //                                 .unwrap_or_default();
-            
-        //     onewire.reset().await;
-        //     onewire.write_bytes(&[0x55]).await; // Match rom
-        //     onewire.write_bytes(&device_id_addr).await;
-        //     // 750 ms delay required for default 12-bit resolution.
-        //     onewire.write_bytes_pullup(&[0x44], Duration::from_millis(750)).await;
-
-        //     onewire.reset().await;
-        //     onewire.write_bytes(&[0x55]).await; // Match rom
-        //     onewire.write_bytes(&device_id_addr).await;
-        //     onewire.write_bytes(&[0xBE]).await; // Read scratchpad
-
-        //     let mut data = [0; 9];
-        //     onewire.read_bytes(&mut data).await;
-        //     if crc8(&data) == 0 {
-        //         let temp = ((data[1] as i16) << 8 | data[0] as i16) as f32 / 16.;
-        //         info!("Read device {:x}: {} deg C", device, temp);
-        //     } else {
-        //         warn!("Reading device {:x} failed. {:02x}", device, data);
-        //     }
-        // }
- 
     }
 }
 
+type OneWireMutex<PIO> = Mutex<ThreadModeRawMutex, Option<OneWire<'static, PIO>>>;
+static ONEWIRE: OneWireMutex<PIO0>   = Mutex::new(None);
+
+
+
+#[embassy_executor::task]
+async fn check_activity(onewire: &'static OneWireMutex<PIO0>, delay_s: u64)
+{
+    loop
+    {
+        {
+            let mut onewire_unlocked = onewire.lock().await;
+            if let Some(onewire) = onewire_unlocked.as_mut()
+            {
+                match onewire.scan().await
+                {
+                    Err(e) => error!("Probe disconnected: {:?}", e),
+                    Ok(_)  => info!("Check: OK")
+                }
+            }
+        }   // unlocked!
+        Timer::after_secs(delay_s).await
+    }
+}
+
+#[embassy_executor::task]
+async fn measure_continuously(onewire: &'static OneWireMutex<PIO0>, delay_s: u64)
+{
+    loop
+    {
+        {
+            let mut onewire_unlocked = onewire.lock().await;
+            if let Some(onewire)     = onewire_unlocked.as_mut()
+            {
+                match onewire.read_temp().await
+                {
+                    Ok(temp_celsius) => info!("Got: {:?} °C", temp_celsius),
+                    Err(e)           => warn!("Could not read temp: {:?}", e)
+                }        
+            }
+        }   // unlocked!
+
+        Timer::after_secs(delay_s).await
+    }
+}
+
+const MONITOR_ASYNC: bool = true;
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
-    let pio = Pio::new(p.PIO0, Irqs);
+    info!("Measuring & checking for disconnect");
 
+    let mut pio     = Pio::new(p.PIO0, Irqs);
+    
+    if MONITOR_ASYNC
+    {
+        let mut onewire = OneWire::new(p.PIN_3, &mut pio.common, pio.sm0);
+        if let Err(e) = onewire.scan().await
+        {
+            error!("Probe disconnected: {:?}", e);
+        }
 
-    spawner.spawn(unwrap!(measure_temp(p.PIN_3, pio)));
+        {
+            *(ONEWIRE.lock().await) = Some(onewire);
+        }
+        spawner.spawn(unwrap!(measure_continuously(&ONEWIRE, 1)));
+        spawner.spawn(unwrap!(check_activity(&ONEWIRE, 5)));    
+    }
+    else
+    {
+        spawner.spawn(unwrap!(scan_and_measure_temp(p.PIN_3, pio)));
+    }
 
     loop
     {
         Timer::after(Duration::from_secs(1)).await;
     }
-    // let mut pio = Pio::new(p.PIO0, Irqs);
-
-    // let prg = PioOneWireProgram::new(&mut pio.common);
-    // let mut onewire = PioOneWire::new(&mut pio.common, pio.sm0, p.PIN_3, &prg);
-
-    // info!("Starting onewire search");
-
-    // let mut device: Option<u64> = None;
-    // let mut search = PioOneWireSearch::new();
-    // // for _ in 0..10 
-    // // {
-    // if !search.is_finished() 
-    // {
-    //     if let Some(address) = search.next(&mut onewire).await 
-    //     {
-    //         if crc8(&address.to_le_bytes()) == 0 {
-    //             info!("Found address: {:x}", address);
-    //             let _ = device.insert(address);
-    //         } else {
-    //             warn!("Found invalid address: {:x}", address);
-    //         }
-    //     }
-    // }
-    // // }
-    // match device
-    // {
-    //     Some(_) => info!("Search done, found devices"),
-    //     None    => info!("No device found"),
-        
-    // };
-
-    // loop
-    // {
-    //     if device.is_some()
-    //     {
-    //         let device_id_addr  = device.map(|v| v.to_le_bytes())
-    //                                     .unwrap_or_default();
-            
-    //         onewire.reset().await;
-    //         onewire.write_bytes(&[0x55]).await; // Match rom
-    //         onewire.write_bytes(&device_id_addr).await;
-    //         // 750 ms delay required for default 12-bit resolution.
-    //         onewire.write_bytes_pullup(&[0x44], Duration::from_millis(750)).await;
-
-    //         onewire.reset().await;
-    //         onewire.write_bytes(&[0x55]).await; // Match rom
-    //         onewire.write_bytes(&device_id_addr).await;
-    //         onewire.write_bytes(&[0xBE]).await; // Read scratchpad
-
-    //         let mut data = [0; 9];
-    //         onewire.read_bytes(&mut data).await;
-    //         if crc8(&data) == 0 {
-    //             let temp = ((data[1] as i16) << 8 | data[0] as i16) as f32 / 16.;
-    //             info!("Read device {:x}: {} deg C", device, temp);
-    //         } else {
-    //             warn!("Reading device {:x} failed. {:02x}", device, data);
-    //         }
-    //     }
- 
-    // }
 }
 
 fn crc8(data: &[u8]) -> u8 {
