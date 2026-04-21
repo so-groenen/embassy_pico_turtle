@@ -186,11 +186,6 @@ async def websocket_endpoint(websocket: WebSocket):
 async def get():
     return HTMLResponse(HTML_DASHOBARD)         
  
-# def main(): 
-# if __name__ == "__main__":
-    # Specify the 'app' object or the import string "main:app"
+ 
 load_html(DASHBOARD_FILE)
-# uvicorn.run(app, host="192.168.178.52", port=8000)
-# uvicorn.run(app, host="127.0.0.1", port=8000)
-
-
+ 

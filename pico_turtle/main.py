@@ -13,7 +13,7 @@ sensor_temp = machine.ADC(4)
 one_wire    = OneWire(machine.Pin(3))
 led2        = machine.Pin(2, machine.Pin.OUT) 
 led11       = machine.Pin(11, machine.Pin.OUT) 
-start_time     = utime.ticks_ms()
+start_time  = utime.ticks_ms()
 
 def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535

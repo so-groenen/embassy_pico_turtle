@@ -35,7 +35,7 @@
             margin-top: 5px;
         }
 
-        button {
+        .toggle-button {
             margin-top: 20px;
             padding: 10px 20px;
             border: none;
@@ -46,7 +46,7 @@
             cursor: pointer;
         }
 
-        button:active {
+        .toggle-button:active {
             transform: scale(0.98);
         }
         /* .chart-container {
@@ -90,7 +90,8 @@
             bottom: 10px;
         }
 
-        .arrow {           /*work around to unset global button!*/
+        /*work around to unset global button!*/
+        .arrow {           
             all: unset;               
             display: inline-block;
             width: 0;
@@ -99,11 +100,8 @@
         }
         /* Triangle buttons */
         .arrow {
-            width: 0;
-            height: 0;
             border-left: 10px solid transparent;
             border-right: 10px solid transparent;
-            cursor: pointer;
             opacity: 0.8;
             transition: transform 0.15s, opacity 0.2s;
         }
@@ -149,7 +147,7 @@
         <div> LED Hardware response</div>
         <div class="value" id="ledStatus">--</div>
     </div>
-    <button onclick="toggleLED(2)">Toggle LED</button>
+    <button class="toggle-button" onclick="toggleLED(2)">Toggle LED</button>
 
     <h2>One Wire temperature</h2>
     <div class="chart-container">
