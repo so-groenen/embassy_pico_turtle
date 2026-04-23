@@ -7,8 +7,10 @@
 #![feature(int_roundings)]
 
 mod onewire;
+mod adc_core_temp_sensor;
 
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
+use embassy_rp::adc::Adc;
 use embassy_sync::channel::{Channel,Sender};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use fixed::FixedU32;
@@ -37,7 +39,7 @@ use embassy_net::{Config, Stack, StackResources};
 use embassy_rp::gpio::{Level, Output};
 use embassy_rp::peripherals::{DMA_CH0, PIO0, PIO1};
 use embassy_rp::pio::{InterruptHandler, Pio};
-use embassy_rp::{bind_interrupts, dma};
+use embassy_rp::{adc, bind_interrupts, dma};
 use embassy_time::{Duration, Instant, Timer};
 use serde::{Deserialize, Serialize};
 // use serde_json_core::heapless::Vec;
@@ -46,6 +48,7 @@ use embedded_nal_async::{TcpConnect};
 
 
 use embassy_rp::clocks::RoscRng;
+use crate::adc_core_temp_sensor::AdcCoreTempSensor;
 use crate::onewire::OneWire;
 
 use {defmt_rtt as _, panic_probe as _};
@@ -57,6 +60,7 @@ use embassy_net::Ipv4Address;
 struct SensorData<'a> {
     uptime:  String<32>,
     onewire: f32,
+    core: f32,
     type_: &'a str,
 }
 
@@ -76,7 +80,7 @@ type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 impl<'a> SensorData<'a>
 {
-    fn new(uptime: Duration, temp: f32)  -> Self
+    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32)  -> Self
     {
 
         let uptime   = uptime.as_secs();
@@ -86,7 +90,7 @@ impl<'a> SensorData<'a>
 
         let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
 
-        Self { uptime, onewire: temp, type_: TYPE}
+        Self { uptime, onewire: onewire_temp, core: core_temp, type_: TYPE}
     }
 }
 
@@ -94,6 +98,7 @@ bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
     PIO1_IRQ_0 => InterruptHandler<PIO1>;         //PIO block 1 / State Machine 0 for OneWire
     DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI (for cortex to communicate with cyw43 chip)
+    ADC_IRQ_FIFO => adc::InterruptHandler;        //ADC for internal temperatur
 });
 
 #[embassy_executor::task]
@@ -109,9 +114,11 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
 }
   
 
+
+
 const PIO_STATEMACHINE: usize = 0;
 #[embassy_executor::task]
-async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>) //onewire: &'static mut OneWire<'static,PIO0>
+async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
 {
 
     let start = Instant::now();
@@ -123,16 +130,25 @@ async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_
 
     loop 
     {   
-        let temp   = match onewire.read_celsius().await
+        let onewire_temp = match onewire.read_celsius().await
         {
             Ok(temp) => temp,
-            Err(e)   => {warn!("Temperature error: {:?}",e); 0_f32}
+            Err(e)   => {warn!("One wire temperature error: {:?}",e); 0_f32}
         };
-        info!("Temperature: {}°C", temp);
 
-        let uptime = Instant::now();
-        let uptime = uptime.duration_since(start);
-        let sensor_data  = SensorData::new(uptime, temp);
+
+        let core_temp   = match core_temp_sensor.read_celsius().await
+        {
+            Ok(temp) => temp,    
+            Err(e)   => {warn!("ADC temperature error: {:?}",e); 0_f32}
+        };
+
+        info!("One Wire temperature: {}°C", onewire_temp);
+        info!("Core temperature: {}°C", core_temp);
+
+        let uptime       = Instant::now();
+        let uptime       = uptime.duration_since(start);
+        let sensor_data  = SensorData::new(uptime, onewire_temp, core_temp);
         sender.send(sensor_data).await;
 
         Timer::after_secs(3).await;
@@ -178,7 +194,7 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
 
     // Setup connection
     match client.connect(connection, &connect_options,
-    Some(MqttString::from_str("iddd").unwrap())).await 
+    Some(MqttString::from_str("idd").unwrap())).await 
     {
         Err(_) =>
         {
@@ -287,19 +303,25 @@ async fn main(spawner: Spawner)
 
     let pwr     = Output::new(p.PIN_23, Level::Low);
     let cs      = Output::new(p.PIN_25, Level::High);
+    let adc     = Adc::new(p.ADC, Irqs, Default::default());
 
-
-    let mut pio  =  Pio::new(p.PIO0, Irqs);
+    let mut pio0 =  Pio::new(p.PIO0, Irqs);
     let mut pio1 =  Pio::new(p.PIO1, Irqs);
 
+    // Sensors:
+    let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
+    let onewire          = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm0);
+
+
+
     let spi     = PioSpi::new(
-        &mut pio.common,
-        pio.sm0,
+        &mut pio0.common,
+        pio0.sm0,
         // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
         // See: https://github.com/embassy-rs/embassy/issues/3960.
         // RM2_CLOCK_DIVIDER,
         FixedU32::from_bits(0x0500),
-        pio.irq0,
+        pio0.irq0,
         cs,
         p.PIN_24,
         p.PIN_29,
@@ -360,10 +382,9 @@ async fn main(spawner: Spawner)
     static CHANNEL: MsgReciever = Channel::new();
     // static ONEWIRE: StaticCell<OneWire<PIO0>> = StaticCell::new();
 
-    let onewire = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm0);
  
     spawner.spawn(unwrap!(mqtt_tasks(stack, &CHANNEL)));
-    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), onewire)));
+    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), onewire, core_temp_sensor)));
 
     loop
     {
