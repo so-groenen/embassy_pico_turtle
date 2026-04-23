@@ -35,6 +35,8 @@ use embassy_rp::peripherals::{DMA_CH0, PIO0};
 use embassy_rp::pio::{InterruptHandler, Pio};
 use embassy_rp::{bind_interrupts, dma};
 use embassy_time::{Duration, Timer};
+use serde::{Deserialize, Serialize};
+use serde_json_core::heapless::Vec;
 // use serde_json_core::heapless::Vec;
 use static_cell::StaticCell;
 use embedded_nal_async::{TcpConnect};
@@ -45,6 +47,26 @@ use {defmt_rtt as _, panic_probe as _};
 use embassy_net::Ipv4Address;
  
  
+
+#[derive(Serialize, Deserialize)]
+struct Data<'a> {
+    value_: f32,
+    type_: &'a str,
+}
+
+
+const TOPIC_SENSORS: &str = "api/sensors";
+const TOPIC_QUERIES: &str = "api/queries";
+const TEMPERATURE: &str = "TEMPERATURE";
+
+impl<'a> Data<'a>
+{
+    fn new(temp: f32) -> Self 
+    {
+        Self { value_: temp, type_: TEMPERATURE }
+    }
+}
+
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;
     DMA_IRQ_0 => dma::InterruptHandler<DMA_CH0>;
@@ -62,16 +84,16 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
     runner.run().await
 }
   
-type MsgReciever<'a> = Channel<ThreadModeRawMutex, Bytes<'a>, 64>;
-type MsgSender<'a>   = Sender<'static, ThreadModeRawMutex, Bytes<'a>, 64>;
+type MsgReciever = Channel<ThreadModeRawMutex, Data<'static>, 64>;
+type MsgSender   = Sender<'static, ThreadModeRawMutex, Data<'static>, 64>;
  
 #[embassy_executor::task]
-async fn publish_hello(sender: MsgSender<'static>)
+async fn publish_hello(sender: MsgSender)
 {
     loop 
     {
-        sender.send(Bytes::from("Hello, World".as_bytes())).await;
-        Timer::after_secs(3).await;
+        let temp  = Data::new(42_f32);
+        sender.send(temp).await;
     }
 }
 
@@ -83,7 +105,7 @@ type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 // Async Message I/O for MQTT protocol over TCP network
 #[embassy_executor::task]
-async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static Channel<ThreadModeRawMutex, Bytes<'static>, 64> )
+async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever)
 {
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
 
@@ -133,8 +155,8 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static Channel<Thr
     }
  
      
-    let topic_sub   = TopicName::new(MqttString::from_str("api/queries").unwrap()).unwrap();    
-    let topic_pub   = TopicName::new(MqttString::from_str("api/sensors").unwrap()).unwrap();
+    let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();    
+    let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();
     let pub_options =
         PublicationOptions::new(TopicReference::Mapping(topic_pub.clone(), 1)).exactly_once();
 
@@ -161,7 +183,8 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static Channel<Thr
             return;
         }
     }
-
+    static DATA_BUF: StaticCell<[u8;128]> = StaticCell::new();
+    let buffer  = DATA_BUF.init([0_u8;128]);
 
 
     loop
@@ -188,22 +211,34 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static Channel<Thr
             }
             Either::Second(msg_to_publish) => 
             {
-                match client.publish(&pub_options, msg_to_publish).await
+                
+                match serde_json_core::to_slice(&msg_to_publish, buffer)
                 {
-                    Ok(id) => 
+                    Ok(len) => 
                     {
-                        let id = id.unwrap();
-                        let u = id.get();
-                        info!("Published message with packet identifier {}", u);
+                        let serialized = Bytes::from(&buffer[..len]);
+                        match client.publish(&pub_options, serialized).await
+                        {
+                            Ok(id) => 
+                            {
+                                let id = id.unwrap();
+                                let u = id.get();
+                                info!("Published message with packet identifier {}", u);
+                            }
+                            Err(e) => 
+                            {
+                                warn!("Failed to send Publish: {:?}", e);
+                            }
+                        };
                     }
-                    Err(e) => 
+                    Err(_) => 
                     {
-                        warn!("Failed to send Publish: {:?}", e);
+                        warn!("Failed to serialize");
                     }
-                };
+                }
             }       
         }
-        Timer::after(Duration::from_millis(100)).await;
+        // Timer::after(Duration::from_millis(100)).await;
     }
 }
 
