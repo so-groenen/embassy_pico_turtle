@@ -75,7 +75,15 @@ embedded-nal-async = "0.9.0"
 [profile.release]
 # Enable generation of debug symbols even on release builds
 debug = true
+# Optimize for size (use "s" for a balance, or "z" for aggressive size optimization)
+opt-level = "z"        
+# Enable Link-Time Optimization (LTO) to eliminate unused code across the entire program
+lto = true             
+# Reduce parallel compilation units to 1 to allow for better global optimization
+codegen-units = 1      
 
+# Remove symbol names and debug information from the binary
+# strip = true           
 [package.metadata.embassy]
 build = [
   { target = "thumbv8m.main-none-eabihf", artifact-dir = "out/examples/rp235x" }

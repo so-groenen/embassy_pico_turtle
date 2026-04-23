@@ -94,15 +94,15 @@ def make_type_payload_dict(type: str, payload: Any) -> dict:
 # === MQTT -> Client json_parser ====
 def make_updated_temperature_json(payload: str) -> dict:
     data = json.loads(payload)
-    if data["type"] != "sensors":
-        return {}
+    # if data["type"] != "sensors":
+    #     return {}
     
     one_wire_temp = data["onewire"]
     save_to_db(one_wire_temp)
 
     onewire_temps_queue.insert(one_wire_temp)
     data["onewire"] = onewire_temps_queue.data()
- 
+    data["type"]    = "sensors"
     return data
 
 def led_status_response(payload: str) -> dict:
