@@ -4,11 +4,15 @@
 
 #![no_std]
 #![no_main]
- 
+#![feature(int_roundings)]
+
+mod onewire;
 
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
 use embassy_sync::channel::{Channel,Sender};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use fixed::FixedU32;
+use heapless::{String, format};
 use rust_mqtt::{
     Bytes,
     buffer::*,
@@ -22,7 +26,7 @@ use rust_mqtt::{
     types::{MqttBinary, MqttString, TopicName},
 };
 
-
+ 
 use cyw43::{JoinOptions, aligned_bytes};
 use cyw43_pio::{PioSpi, RM2_CLOCK_DIVIDER};
 use defmt::*;
@@ -31,45 +35,65 @@ use embassy_futures::{select::Either};
 use embassy_net::{IpAddress, IpEndpoint, tcp::client::{TcpClient, TcpClientState, TcpConnection}};
 use embassy_net::{Config, Stack, StackResources};
 use embassy_rp::gpio::{Level, Output};
-use embassy_rp::peripherals::{DMA_CH0, PIO0};
+use embassy_rp::peripherals::{DMA_CH0, PIO0, PIO1};
 use embassy_rp::pio::{InterruptHandler, Pio};
 use embassy_rp::{bind_interrupts, dma};
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Instant, Timer};
 use serde::{Deserialize, Serialize};
-use serde_json_core::heapless::Vec;
 // use serde_json_core::heapless::Vec;
 use static_cell::StaticCell;
 use embedded_nal_async::{TcpConnect};
 
 
 use embassy_rp::clocks::RoscRng;
+use crate::onewire::OneWire;
+
 use {defmt_rtt as _, panic_probe as _};
 use embassy_net::Ipv4Address;
  
  
 
 #[derive(Serialize, Deserialize)]
-struct Data<'a> {
-    value_: f32,
+struct SensorData<'a> {
+    uptime:  String<32>,
+    onewire: f32,
     type_: &'a str,
 }
 
 
 const TOPIC_SENSORS: &str = "api/sensors";
 const TOPIC_QUERIES: &str = "api/queries";
-const TEMPERATURE: &str = "TEMPERATURE";
+const TYPE:          &str = "sensors";
 
-impl<'a> Data<'a>
+const CLIENT_NUM: usize = 1;
+const BUFFER_RX: usize  = 1024;
+const BUFFER_TX: usize  = 1024;
+
+ 
+type MsgReciever = Channel<ThreadModeRawMutex, SensorData<'static>, 16>;
+type MsgSender   = Sender<'static, ThreadModeRawMutex, SensorData<'static>, 16>;
+type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
+
+impl<'a> SensorData<'a>
 {
-    fn new(temp: f32) -> Self 
+    fn new(uptime: Duration, temp: f32)  -> Self
     {
-        Self { value_: temp, type_: TEMPERATURE }
+
+        let uptime   = uptime.as_secs();
+        let sec      = uptime.rem_euclid(60);
+        let min      = uptime.div_floor(60);
+        let hour     = uptime.div_floor(60);
+
+        let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
+
+        Self { uptime, onewire: temp, type_: TYPE}
     }
 }
 
 bind_interrupts!(struct Irqs {
-    PIO0_IRQ_0 => InterruptHandler<PIO0>;
-    DMA_IRQ_0 => dma::InterruptHandler<DMA_CH0>;
+    PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
+    PIO1_IRQ_0 => InterruptHandler<PIO1>;         //PIO block 1 / State Machine 0 for OneWire
+    DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI (for cortex to communicate with cyw43 chip)
 });
 
 #[embassy_executor::task]
@@ -84,24 +108,38 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
     runner.run().await
 }
   
-type MsgReciever = Channel<ThreadModeRawMutex, Data<'static>, 64>;
-type MsgSender   = Sender<'static, ThreadModeRawMutex, Data<'static>, 64>;
- 
+
+const PIO_STATEMACHINE: usize = 0;
 #[embassy_executor::task]
-async fn publish_hello(sender: MsgSender)
+async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>) //onewire: &'static mut OneWire<'static,PIO0>
 {
-    loop 
+
+    let start = Instant::now();
+
+    if let Err(e) = onewire.scan().await
     {
-        let temp  = Data::new(42_f32);
-        sender.send(temp).await;
+        error!("Probe disconnected: {:?}", e);
+    }
+
+    loop 
+    {   
+        let temp   = match onewire.read_celsius().await
+        {
+            Ok(temp) => temp,
+            Err(e)   => {warn!("Temperature error: {:?}",e); 0_f32}
+        };
+        info!("Temperature: {}°C", temp);
+
+        let uptime = Instant::now();
+        let uptime = uptime.duration_since(start);
+        let sensor_data  = SensorData::new(uptime, temp);
+        sender.send(sensor_data).await;
+
+        Timer::after_secs(3).await;
     }
 }
 
-const CLIENT_NUM: usize = 1;
-const BUFFER_RX: usize  = 1024;
-const BUFFER_TX: usize  = 1024;
 
-type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 // Async Message I/O for MQTT protocol over TCP network
 #[embassy_executor::task]
@@ -134,13 +172,13 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
     let connect_options = ConnectOptions::new()
         .clean_start()
         .session_expiry_interval(SessionExpiryInterval::NeverEnd)
-        .user_name(MqttString::try_from("user").unwrap())
+        .user_name(MqttString::try_from("me").unwrap())
         .password(MqttBinary::try_from("").unwrap());
     
 
     // Setup connection
     match client.connect(connection, &connect_options,
-    Some(MqttString::from_str("id").unwrap())).await 
+    Some(MqttString::from_str("iddd").unwrap())).await 
     {
         Err(_) =>
         {
@@ -155,8 +193,8 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
     }
  
      
-    let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();    
-    let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();
+    let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();    
+    let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();
     let pub_options =
         PublicationOptions::new(TopicReference::Mapping(topic_pub.clone(), 1)).exactly_once();
 
@@ -183,8 +221,9 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
             return;
         }
     }
-    static DATA_BUF: StaticCell<[u8;128]> = StaticCell::new();
-    let buffer  = DATA_BUF.init([0_u8;128]);
+
+    static SENSOR_DATA_BUFF: StaticCell<[u8;128]> = StaticCell::new();
+    let buffer = SENSOR_DATA_BUFF.init([0_u8;128]);
 
 
     loop
@@ -211,55 +250,55 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
             }
             Either::Second(msg_to_publish) => 
             {
-                
-                match serde_json_core::to_slice(&msg_to_publish, buffer)
+                let len = match serde_json_core::to_slice(&msg_to_publish, buffer)
                 {
-                    Ok(len) => 
+                    Ok(len) => len,
+                    Err(_) => continue,
+                };
+                let serialized = Bytes::from(&buffer[..len]);
+                match client.publish(&pub_options, serialized).await
+                {
+                    Ok(id) => 
                     {
-                        let serialized = Bytes::from(&buffer[..len]);
-                        match client.publish(&pub_options, serialized).await
-                        {
-                            Ok(id) => 
-                            {
-                                let id = id.unwrap();
-                                let u = id.get();
-                                info!("Published message with packet identifier {}", u);
-                            }
-                            Err(e) => 
-                            {
-                                warn!("Failed to send Publish: {:?}", e);
-                            }
-                        };
+                        let id = id.unwrap();
+                        let u = id.get();
+                        info!("Published message with packet identifier {}", u);
                     }
-                    Err(_) => 
+                    Err(e) => 
                     {
-                        warn!("Failed to serialize");
+                        warn!("Failed to send Publish: {:?}", e);
                     }
-                }
+                };
             }       
         }
-        // Timer::after(Duration::from_millis(100)).await;
+        Timer::after(Duration::from_millis(100)).await;
     }
 }
-
+ 
 
 #[embassy_executor::main]
-async fn main(spawner: Spawner) {
-    let p     = embassy_rp::init(Default::default());
-    let fw    = aligned_bytes!("../cyw43-firmware/43439A0.bin");
-    let clm   = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");
-    let nvram = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
+async fn main(spawner: Spawner) 
+{
+    let p       = embassy_rp::init(Default::default());
+    let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");
+    let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");
+    let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
     let mut rng = RoscRng;
 
     let pwr     = Output::new(p.PIN_23, Level::Low);
     let cs      = Output::new(p.PIN_25, Level::High);
-    let mut pio = Pio::new(p.PIO0, Irqs);
+
+
+    let mut pio  =  Pio::new(p.PIO0, Irqs);
+    let mut pio1 =  Pio::new(p.PIO1, Irqs);
+
     let spi     = PioSpi::new(
         &mut pio.common,
         pio.sm0,
         // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
         // See: https://github.com/embassy-rs/embassy/issues/3960.
-        RM2_CLOCK_DIVIDER,
+        // RM2_CLOCK_DIVIDER,
+        FixedU32::from_bits(0x0500),
         pio.irq0,
         cs,
         p.PIN_24,
@@ -267,6 +306,7 @@ async fn main(spawner: Spawner) {
         dma::Channel::new(p.DMA_CH0, Irqs),
     );
 
+    
     static STATE: StaticCell<cyw43::State> = StaticCell::new();
     let state = STATE.init(cyw43::State::new());
     let (net_device, mut control, runner) = cyw43::new(state, pwr, spi, fw, nvram).await;
@@ -305,8 +345,9 @@ async fn main(spawner: Spawner) {
 
     info!("waiting for link...");
     stack.wait_link_up().await;
-
+    
     info!("Waiting for DHCP...");
+    stack.wait_config_up().await;
     let cfg = wait_for_config(stack).await;
     let local_addr = cfg.address.address();
     info!("IP address: {:?}", local_addr);
@@ -317,9 +358,12 @@ async fn main(spawner: Spawner) {
     // And now we can use it!
  
     static CHANNEL: MsgReciever = Channel::new();
+    // static ONEWIRE: StaticCell<OneWire<PIO0>> = StaticCell::new();
 
+    let onewire = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm0);
+ 
     spawner.spawn(unwrap!(mqtt_tasks(stack, &CHANNEL)));
-    spawner.spawn(unwrap!(publish_hello(CHANNEL.sender())));
+    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), onewire)));
 
     loop
     {

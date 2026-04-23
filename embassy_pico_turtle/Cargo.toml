@@ -52,7 +52,7 @@ mipidsi = "0.8.0"
 display-interface = "0.5.0"
 byte-slice-cast = { version = "1.2.0", default-features = false }
 smart-leds = "0.3.0"
-heapless = "0.9"
+heapless = { version = "0.9", features = ["serde"] } 
 usbd-hid = "0.10.0"
 
 reqwless = { git = "https://github.com/drogue-iot/reqwless", rev = "68f703dfc16e6f7f964b7238c922c0d433118872", features = ["defmt"] }
