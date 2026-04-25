@@ -155,7 +155,7 @@
             <button class="arrow up"   onclick="changeMaxYAxis(5)" title="MaxTemp +5"></button>
             <button class="arrow down" onclick="changeMaxYAxis(-5)" title="MaxTemp -5"></button>
         </div>
-        <canvas id="myChart"></canvas>
+        <canvas id="oneWireChart"></canvas>
 
         <div class="y-control bottom">
             <button class="arrow up"   onclick="changeMinYAxis(5)" title="MinTemp +5"></button>
@@ -163,6 +163,19 @@
         </div>
     </div>
 
+    <h2>Humidity</h2>
+    <div class="chart-container">
+        <div class="y-control top">
+            <button class="arrow up"   onclick="changeMaxYAxis(5)" title="MaxTemp +5"></button>
+            <button class="arrow down" onclick="changeMaxYAxis(-5)" title="MaxTemp -5"></button>
+        </div>
+        <canvas id="humidityChart"></canvas>
+
+        <div class="y-control bottom">
+            <button class="arrow up"   onclick="changeMinYAxis(5)" title="MinTemp +5"></button>
+            <button class="arrow down" onclick="changeMinYAxis(-5)" title="MinTemp -5"></button>
+        </div>
+    </div>
     <!-- <canvas id="myChart" style="width:100%;max-width:700px"></canvas> -->
 
 
@@ -184,8 +197,10 @@
         }
         let fonts = getFontSizes();
         // we want chart to be constructed once!
-        const ctx   = document.getElementById('myChart').getContext('2d');
-        let myChart = new Chart(ctx, {
+        const oneWireCtx   = document.getElementById('oneWireChart').getContext('2d');
+        const humidityCtx  = document.getElementById('humidityChart').getContext('2d');
+
+        let oneWireChart = new Chart(oneWireCtx, {
             type: "line",
             data: {
                 labels: xValues,
@@ -226,6 +241,48 @@
                 }
             });
         
+            let humidityChart = new Chart(humidityCtx, {
+            type: "line",
+            data: {
+                labels: xValues,
+                datasets: [{
+                fill: false,
+                lineTension: 0,
+                backgroundColor: "rgba(0,0,255,1.0)",
+                borderColor: "rgba(0,0,255,0.1)",
+                data: []
+                }]
+            },
+            options: {
+                legend: { display: false },
+                scales: {
+                    yAxes: [{
+                        ticks: {
+                            min: 0,
+                            max: 100,
+                            fontSize: fonts.tick
+                        },
+                        scaleLabel: {
+                            display: true,
+                            labelString: "Humidity %",
+                            fontSize: fonts.label
+                        }
+                    }],
+                    xAxes: [{
+                        ticks: {
+                            fontSize: fonts.tick
+                        },
+                        scaleLabel: {
+                            display: true,
+                            labelString: "Time (seconds)",
+                            fontSize: fonts.label
+                        }
+                    }]
+                }
+                }
+            });
+
+
         function getFontSizes() 
         {
             const width = window.innerWidth;
@@ -245,30 +302,30 @@
         {
             let fonts = getFontSizes();
 
-            myChart.options.scales.yAxes[0].ticks.fontSize      = fonts.tick;
-            myChart.options.scales.yAxes[0].scaleLabel.fontSize = fonts.label;
+            oneWireChart.options.scales.yAxes[0].ticks.fontSize      = fonts.tick;
+            oneWireChart.options.scales.yAxes[0].scaleLabel.fontSize = fonts.label;
 
-            myChart.options.scales.xAxes[0].ticks.fontSize      = fonts.tick;
-            myChart.options.scales.xAxes[0].scaleLabel.fontSize = fonts.label;
+            oneWireChart.options.scales.xAxes[0].ticks.fontSize      = fonts.tick;
+            oneWireChart.options.scales.xAxes[0].scaleLabel.fontSize = fonts.label;
 
-            myChart.update();
+            oneWireChart.update();
         });
 
         function changeMaxYAxis(delta)
         {
-            let yAxis = myChart.options.scales.yAxes[0].ticks;
+            let yAxis = oneWireChart.options.scales.yAxes[0].ticks;
             // yAxis.min += delta;
             yAxis.max += delta;
 
-            myChart.update();
+            oneWireChart.update();
         }
 
         function changeMinYAxis(delta)
         {
-            let yAxis = myChart.options.scales.yAxes[0].ticks;
+            let yAxis = oneWireChart.options.scales.yAxes[0].ticks;
             yAxis.min += delta;
 
-            myChart.update();
+            oneWireChart.update();
         }
 
         function toggleLED(val) 
@@ -291,13 +348,16 @@
             const data = JSON.parse(event.data);
             if (data.type === "sensors")
             {
-                const tempArray = data.onewire;
-                
-                document.getElementById('temp').textContent = "Core temp: " + data.core + "°C";
+                const tempArray     = data.onewire;
+                const humidityArray = data.humidity;
+
+                document.getElementById('temp').textContent   = "Core temp: " + data.core + "°C";
                 document.getElementById('uptime').textContent = data.uptime;
 
-                myChart.data.datasets[0].data = tempArray;
-                myChart.update();
+                oneWireChart.data.datasets[0].data  = tempArray;
+                humidityChart.data.datasets[0].data = humidityArray;
+                oneWireChart.update();
+                humidityChart.update();
             }
             else if (data.type === "led_status")
             {

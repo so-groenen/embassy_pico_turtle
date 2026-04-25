@@ -1,11 +1,11 @@
  
-from mqtt_as import MQTTClient, config # type: ignore
+from pico_turtle.tests.mqtt_as import MQTTClient, config # type: ignore
 import asyncio 
 import machine 
 import utime
-from utilities import WifiCredentials, connect_wifi
-from utilities import MQTTAsyncMeasure
-from utilities import OneWire
+from pico_turtle.tests.utilities import WifiCredentials, connect_wifi
+from pico_turtle.tests.utilities import MQTTAsyncMeasure
+from pico_turtle.tests.utilities import OneWire
 import json
 
 # ==== hardware =====

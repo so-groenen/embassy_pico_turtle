@@ -110,18 +110,22 @@ class WifiCredentials:
             print(f"Could not find file {self.filename}  on the Pico filesystem.")
 
 
-def connect_wifi(credentials: WifiCredentials):
+def connect_wifi(credentials: WifiCredentials, led_ok = None, led_bad = None):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     wlan.connect(credentials.ssid(), credentials.password())
-
+    utime.sleep(5)
     print("Connecting to WiFi...")
     while not wlan.isconnected():
-        utime.sleep(5)
+        if led_bad:
+            led_bad.toggle()
+        utime.sleep(1)
         print("Reconnecting ...")
-        wlan.disconnect()
-        wlan.connect(credentials.ssid(), credentials.password())
+        # wlan.disconnect()
+        # wlan.connect(credentials.ssid(), credentials.password())
     print("Connected:", wlan.ifconfig()[0])
+    if led_ok:
+        led_ok.toggle()
 
 
 # ===== SENSORS ====== 

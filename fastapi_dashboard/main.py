@@ -23,11 +23,13 @@ MQTT_CLIENT             = {
     "keep_alive" : 60
 }
 
-ONEWIRE_NUM_POINTS = 50
+ONEWIRE_NUM_POINTS  = 50
+HUMIDITY_NUM_POINTS = 50
 
 # ==== data structures ====
 ws_client_list: list[WebSocket]   = []
 onewire_temps_queue: PopPushDeque = PopPushDeque(ONEWIRE_NUM_POINTS) # Pop left followed by push right 
+humidity_queue: PopPushDeque      = PopPushDeque(HUMIDITY_NUM_POINTS) # Pop left followed by push right 
 
 
 # ==== SQL ====
@@ -98,10 +100,16 @@ def make_updated_temperature_json(payload: str) -> dict:
     #     return {}
     
     one_wire_temp = data["onewire"]
+    humidity      = data["humidity"]
+
     save_to_db(one_wire_temp)
 
     onewire_temps_queue.insert(one_wire_temp)
-    data["onewire"] = onewire_temps_queue.data()
+    humidity_queue.insert(humidity)
+
+    data["onewire"]  = onewire_temps_queue.data()
+    data["humidity"] = humidity_queue.data()
+    
     data["type"]    = "sensors"
     return data
 

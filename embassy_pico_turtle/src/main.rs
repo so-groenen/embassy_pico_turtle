@@ -9,13 +9,16 @@
 mod onewire;
 mod adc_core_temp_sensor;
 
+use core::net::SocketAddr;
+
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
 use embassy_sync::channel::{Channel,Sender};
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex, ThreadModeRawMutex};
 use fixed::FixedU32;
 use heapless::{String, format};
 use rust_mqtt::client::MqttError;
+use rust_mqtt::types::ReasonCode;
 use rust_mqtt::{
     Bytes,
     buffer::*,
@@ -69,12 +72,14 @@ const TOPIC_SENSORS: &str = "api/sensors";
 const TOPIC_QUERIES: &str = "api/queries";
  
 const CLIENT_NUM: usize = 1;
-const BUFFER_RX: usize  = 1024;
-const BUFFER_TX: usize  = 1024;
+const BUFFER_RX: usize  = 512;
+const BUFFER_TX: usize  = 512;
 
- 
-type MsgReciever = Channel<ThreadModeRawMutex, SensorData, 16>;
-type MsgSender   = Sender<'static, ThreadModeRawMutex, SensorData, 16>;
+const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
+const HOST_PORT: u16     = 1883;
+
+type MsgReciever = Channel<CriticalSectionRawMutex, SensorData, 16>;
+type MsgSender   = Sender<'static, CriticalSectionRawMutex, SensorData, 16>;
 type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 impl SensorData
@@ -156,165 +161,154 @@ async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_
 
 
 
+
 // Async Message I/O for MQTT protocol over TCP network
 #[embassy_executor::task]
 async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever)
 {
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
+ 
+    let tcp_client                  = TcpClient::new(stack, &client_state);
+    let remote_endpoint:SocketAddr = IpEndpoint::new(HOST_IP,HOST_PORT).into();
 
-
+ 
     static SENSOR_DATA_BUFF: StaticCell<[u8;128]> = StaticCell::new();
     let sensor_buffer = SENSOR_DATA_BUFF.init([0_u8;128]);
-
-
-    let tcp_client      = TcpClient::new(stack, &client_state);
-    let host_ip         = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
-    let remote_endpoint = IpEndpoint::new(host_ip,1883);
-
+    
     loop
     {
-
-
-        let connection = match tcp_client.connect(remote_endpoint.into()).await
+        let mut client_buffer =  [0; 1024];
+        let mut client_buffer =  BumpBuffer::new(&mut client_buffer); // Bumpbuffer does NOT own the buffer, hence we need to create a new one after each loop iteration.
+ 
+        if let Err(e) = mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, rx, &mut client_buffer).await
         {
-            Ok(connection) => connection, 
-            Err(e)         => 
-            {
-                error!("COULD NOT CONNECT: {:?}", e);
-                warn!("Trying again in 5 seconds");
-                Timer::after_secs(5).await;
-                continue;
-            }
-        };
-    
-    
-        let mut buffer = [0; 1024];
-        let mut buffer = BumpBuffer::new(&mut buffer);
-
-        
-        let mut client = Client::<MqttTcpConn,BumpBuffer, 1, 1, 1, 16>::new(&mut buffer);
-        info!("Connected to host!");
-
-        let connect_options = ConnectOptions::new()
-            .clean_start()
-            .session_expiry_interval(SessionExpiryInterval::NeverEnd)
-            .user_name(MqttString::try_from("me").unwrap())
-            .password(MqttBinary::try_from("").unwrap());
-        
-   
-    // Setup connection
-        match client.connect(connection, &connect_options,
-        Some(MqttString::from_str("idd").unwrap())).await 
-        {
-            Err(_) =>
-            {
-                error!("Could not connect");
-                warn!("Trying again in 5 seconds");
-                Timer::after_secs(5).await;
-                continue;
-            },
-            Ok(_) => 
-            {
-                info!("connected to mqtt");
-                // break
-            }
-        }
-    
-        
-        let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();    
-        let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();
-        let pub_options =
-            PublicationOptions::new(TopicReference::Mapping(topic_pub.clone(), 1)).exactly_once();
-
-        client.subscribe(topic_sub.as_borrowed().into(),
-            SubscriptionOptions::new().exactly_once(),
-        ).await.unwrap();
-
-
-        // Wait for subscription acknowledgement
-        match client.poll().await 
-        {
-            Ok(Event::Suback(_)) =>
-            {
-                info!("Subscribed with reason code")
-            }
-            Ok(e) => 
-            {
-                error!("Expected Suback but received event: {:?}",e);
-                warn!("Trying again in 5 seconds");
-                Timer::after_secs(5).await;
-                continue;;
-            }
-            Err(e) =>
-            {
-                error!("Failed to receive Suback: {:?}", e);
-                warn!("Trying again in 5 seconds");
-                Timer::after_secs(5).await;
-                continue;;
-            }
-        }
-
-
-
-        loop
-        {
-            match embassy_futures::select::select(client.poll(), rx.receive()).await
-            {
-                Either::First(mqtt_res) => 
-                {
-                    match mqtt_res 
-                    {
-                        Ok(Event::Publish(payload)) => //The server sent a PUBLISH packet.
-                        {
-                            info!("Publish received");
-                            let message = str::from_utf8(&payload.message).expect("COuld not convert");
-                            info!("Got: {}", message);
-                            // break;
-                        }
-                        Ok(e)  => info!("Other event: {:?}", e),
-                        Err(MqttError::RecoveryRequired) => 
-                        {
-                            warn!("RECOVERY REQUIERED!!!");
-                            warn!("RECOVERY REQUIERED!!!");
-                            warn!("Trying again !!!");
-                            
-                            break;
-                        }
-                        Err(e) => 
-                        {
-                            warn!("mqtt error: {:?}", e);
-                        }
-                    }
-                }
-                Either::Second(msg_to_publish) => 
-                {
-                    let len = match serde_json_core::to_slice(&msg_to_publish, sensor_buffer)
-                    {
-                        Ok(len) => len,
-                        Err(_) => continue,
-                    };
-                    let serialized = Bytes::from(&sensor_buffer[..len]);
-                    match client.publish(&pub_options, serialized).await
-                    {
-                        Ok(id) => 
-                        {
-                            let id = id.unwrap();
-                            let u = id.get();
-                            info!("Published message with packet identifier {}", u);
-                        }
-                        Err(e) => 
-                        {
-                            warn!("Failed to send Publish: {:?}", e);
-                        }
-                    };
-                }       
-            }
-            Timer::after(Duration::from_millis(100)).await;
+            error!("Mqtt connection fail: {:?}", e);
+            warn!("Reconnecting in 5s");
+            Timer::after_secs(5).await;
         }
     }
    
 }
  
+async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER_RX,BUFFER_TX>, 
+                                    remote_endpoint: &SocketAddr,
+                                    sensor_buffer: &'a mut [u8],
+                                    rx: &'static MsgReciever,
+                                    client_buffer: &'a mut BumpBuffer<'a>) -> Result<(), MqttError<'a>>
+{
+    let connection = match tcp_client.connect(*remote_endpoint).await
+    {
+        Ok(connection) => connection, 
+        Err(e)         => 
+        {
+            error!("COULD NOT CONNECT: {:?}", e);
+            return Err(MqttError::Disconnect {
+                reason: ReasonCode::AdministrativeAction,
+                reason_string: Some(MqttString::from_str("Tcp Connection error").unwrap()),
+                server_reference: None});
+            }
+    };
+
+    rx.clear(); // clear reception buffer
+
+        
+    let mut client = Client::<MqttTcpConn,BumpBuffer, 1, 1, 1, 16>::new(client_buffer);
+    info!("Connected to host!");
+
+    let connect_options = ConnectOptions::new()
+        .clean_start()
+        .session_expiry_interval(SessionExpiryInterval::NeverEnd)
+        .user_name(MqttString::try_from("me").unwrap())
+        .password(MqttBinary::try_from("").unwrap());
+    
+
+    // Setup connection
+    client.connect(connection, &connect_options, Some(MqttString::from_str("idd").unwrap())).await?;
+ 
+    
+    let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();    
+    let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();
+    let pub_options =
+        PublicationOptions::new(TopicReference::Mapping(topic_pub.clone(), 1)).exactly_once();
+
+    client.subscribe(topic_sub.as_borrowed().into(), SubscriptionOptions::new().exactly_once()).await.unwrap();
+
+
+    // Wait for subscription acknowledgement
+    match client.poll().await 
+    {
+        Ok(Event::Suback(_)) =>
+        {
+            info!("Subscribed with reason code")
+        }
+        Ok(e) => 
+        {
+            error!("Expected Suback but received event: {:?}",e);
+            // return Err(e);
+        }
+        Err(e) =>
+        {
+            error!("Failed to receive Suback: {:?}", e);
+            return Err(e);
+        }
+    }
+
+    loop
+    {
+        match embassy_futures::select::select(client.poll(), rx.receive()).await
+        {
+            Either::First(mqtt_res) => 
+            {
+                match mqtt_res 
+                {
+                    Ok(Event::Publish(payload)) => //The server sent a PUBLISH packet.
+                    {
+                        info!("Publish received");
+                        let message = str::from_utf8(&payload.message).expect("COuld not convert");
+                        info!("Got: {}", message);
+                        // break;
+                    }
+                    Ok(e)  => info!("Other event: {:?}", e),
+                    Err(MqttError::RecoveryRequired) => 
+                    {
+                        return Err(MqttError::RecoveryRequired);
+                    }
+                    Err(e) => 
+                    {
+                        warn!("mqtt error: {:?}", e);
+                    }
+                }
+            }
+            Either::Second(msg_to_publish) => 
+            {
+                let len = match serde_json_core::to_slice(&msg_to_publish, sensor_buffer)
+                {
+                    Ok(len) => len,
+                    Err(e) => {warn!("Could not parse json data"); continue;}
+                };
+                let serialized = Bytes::from(&sensor_buffer[..len]);
+                match client.publish(&pub_options, serialized).await
+                {
+                    Ok(id) => 
+                    {
+                        if id.is_none()
+                        {
+                            error!("PACKED ID IS NONE");
+                        }
+                        let id = id.unwrap();
+                        let u = id.get();
+                        info!("Published message with packet identifier {}", u);
+                    }
+                    Err(e) => 
+                    {
+                        warn!("Failed to send Publish: {:?}", e);
+                    }
+                };
+            }       
+        }
+    }
+    // Ok(())
+}
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) 

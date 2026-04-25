@@ -11,3 +11,4 @@ mqtt_as
 
 pico_turtle/pico_one_wire_restapi.py
 pico_turtle/one_wire_example.py
+pico_turtle/htu21d
