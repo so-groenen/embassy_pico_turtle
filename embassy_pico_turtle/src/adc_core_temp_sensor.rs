@@ -17,7 +17,7 @@ impl<'a> AdcCoreTempSensor<'a>
         Self { adc, adc_temp_sensor }
     }   
     #[inline(always)] 
-    pub async fn read_celsius(&mut self) -> Result<f32,Error>
+    pub async fn read_async_temp(&mut self) -> Result<f32,Error>
     {
         let adc_val = self.adc.read(&mut self.adc_temp_sensor).await?;
         let voltage = (adc_val as f32) * (AdcCoreTempSensor::MAX_VOLT / AdcCoreTempSensor::MAX_12BITS);

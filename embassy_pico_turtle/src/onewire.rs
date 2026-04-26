@@ -68,7 +68,7 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
         // }
         self.device.ok_or(OneWireError::NoDevice)
     }
-    pub async fn read_celsius(&mut self) -> Result<f32, OneWireError>
+    pub async fn read_async_temp(&mut self) -> Result<f32, OneWireError>
     {
         match self.device_addr
         {

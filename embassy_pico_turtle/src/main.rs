@@ -7,15 +7,16 @@
 #![feature(int_roundings)]
 
 mod onewire;
+mod htu21d;
 mod adc_core_temp_sensor;
 
 use core::net::SocketAddr;
+use embassy_rp::i2c;
 
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
 use embassy_sync::channel::{Channel,Sender};
-use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex, ThreadModeRawMutex};
-use fixed::FixedU32;
+use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex};
 use heapless::{String, format};
 use rust_mqtt::client::MqttError;
 use rust_mqtt::types::ReasonCode;
@@ -39,9 +40,9 @@ use defmt::*;
 use embassy_executor::Spawner;
 use embassy_futures::{select::Either};
 use embassy_net::{IpAddress, IpEndpoint, tcp::client::{TcpClient, TcpClientState, TcpConnection}};
-use embassy_net::{Config, Stack, StackResources};
+use embassy_net::{Config, Ipv4Cidr, Stack, StackResources};
 use embassy_rp::gpio::{Level, Output};
-use embassy_rp::peripherals::{DMA_CH0, PIO0, PIO1};
+use embassy_rp::peripherals::{DMA_CH0, I2C0, PIO0, PIO1};
 use embassy_rp::pio::{InterruptHandler, Pio};
 use embassy_rp::{adc, bind_interrupts, dma};
 use embassy_time::{Duration, Instant, Timer};
@@ -53,6 +54,7 @@ use embedded_nal_async::{TcpConnect};
 
 use embassy_rp::clocks::RoscRng;
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
+use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
 
 use {defmt_rtt as _, panic_probe as _};
@@ -65,6 +67,9 @@ struct SensorData {
     uptime:  String<32>,
     onewire: f32,
     core: f32,
+    ext_temp: f32,
+    humidity: f32,
+
 }
 
 
@@ -84,29 +89,31 @@ type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 impl SensorData
 {
-    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32)  -> Self
+    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32, ext_temp: f32, humidity: f32)  -> Self
     {
 
         let uptime   = uptime.as_secs();
         let sec      = uptime.rem_euclid(60);
         let min      = uptime.div_floor(60);
-        let hour     = uptime.div_floor(60);
+        let hour     = min.div_floor(60);
 
         let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
 
-        Self { uptime, onewire: onewire_temp, core: core_temp}
+        Self { uptime, onewire: onewire_temp, core: core_temp, ext_temp, humidity}
     }
 }
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
+    DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI/PIO (for cortex to communicate with cyw43 chip)
+
     PIO1_IRQ_0 => InterruptHandler<PIO1>;         //PIO block 1 / State Machine 0 for OneWire
-    DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI (for cortex to communicate with cyw43 chip)
     ADC_IRQ_FIFO => adc::InterruptHandler;        //ADC for internal temperatur
+    I2C0_IRQ => i2c::InterruptHandler<I2C0>;      // for the HTU21 external temp + humidity sensor
 });
 
 #[embassy_executor::task]
-async fn cyw43_task(runner: cyw43::Runner<'static, cyw43::SpiBus<Output<'static>, PioSpi<'static, PIO0, 0>>>) -> ! {
+async fn cyw43_task(runner: cyw43::Runner<'static, cyw43::SpiBus<Output<'static>, PioSpi<'static, PIO0, 0>/*,cyw43::Cyw43439 */>>) -> ! {
     runner.run().await
 }
 
@@ -117,12 +124,27 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
     runner.run().await
 }
   
+use num_traits::float::FloatCore;
+trait Precision 
+{
+    fn round_with(self, n: u32) -> Self;
+}
+
+impl Precision for f32
+{
+    fn round_with(self, n: u32) -> Self
+    {
+        let p = 10_u32.pow(n) as f32;
+        (self * p).round() / p
+    }
+}
+
+const PIO_STATEMACHINE: usize = 1;
+const SENSOR_ERRVAL: f32      = -1_f32;
 
 
-
-const PIO_STATEMACHINE: usize = 0;
 #[embassy_executor::task]
-async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
+async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
 {
 
     let start = Instant::now();
@@ -130,29 +152,53 @@ async fn sensor_task(sender: MsgSender, mut onewire: OneWire<'static, PIO1, PIO_
     if let Err(e) = onewire.scan().await
     {
         error!("Probe disconnected: {:?}", e);
+        return;
+    }
+    if let Err(e) = htu21.init().await
+    {
+        error!("Could not init htu21 sensor: {:?}", e);
+        return;
     }
 
     loop 
     {   
-        let onewire_temp = match onewire.read_celsius().await
+        let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
         {
-            Ok(temp) => temp,
-            Err(e)   => {warn!("One wire temperature error: {:?}",e); 0_f32}
-        };
-
-
-        let core_temp   = match core_temp_sensor.read_celsius().await
+            warn!("Probe (One wire)  temperature error: {:?}",e);
+            SENSOR_ERRVAL
+        });
+        let core_temp    = core_temp_sensor.read_async_temp().await.unwrap_or_else(|e|
         {
-            Ok(temp) => temp,    
-            Err(e)   => {warn!("ADC temperature error: {:?}",e); 0_f32}
-        };
+            warn!("Core (ADC): temperature error: {:?}",e);
+            SENSOR_ERRVAL
+
+        });
+        let ext_temp     = htu21.read_async_temp().await.unwrap_or_else(|e|
+        {
+            warn!("External (I2C) temperature error: {:?}",e);
+            SENSOR_ERRVAL
+
+        });
+ 
+        let humidity     = htu21.read_async_humidity().await.unwrap_or_else(|e|
+        {
+            warn!("humidity: {:?}",e);
+            SENSOR_ERRVAL
+        });
 
         info!("One Wire temperature: {}°C", onewire_temp);
         info!("Core temperature: {}°C", core_temp);
+        info!("Ext temperature: {}°C", ext_temp);
+        info!("Relative humidity {}%", humidity);
 
         let uptime       = Instant::now();
         let uptime       = uptime.duration_since(start);
-        let sensor_data  = SensorData::new(uptime, onewire_temp, core_temp);
+        let sensor_data  = SensorData::new(
+            uptime,
+            onewire_temp.round_with(2),
+            core_temp.round_with(2),
+            ext_temp.round_with(2),
+            humidity.round_with(2));
         sender.send(sensor_data).await;
 
         Timer::after_secs(3).await;
@@ -284,7 +330,7 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
                 let len = match serde_json_core::to_slice(&msg_to_publish, sensor_buffer)
                 {
                     Ok(len) => len,
-                    Err(e) => {warn!("Could not parse json data"); continue;}
+                    Err(_) => {warn!("Could not parse json data"); continue;}
                 };
                 let serialized = Bytes::from(&sensor_buffer[..len]);
                 match client.publish(&pub_options, serialized).await
@@ -314,21 +360,21 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
 async fn main(spawner: Spawner) 
 {
     let p       = embassy_rp::init(Default::default());
-    let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");
-    let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");
-    let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
+    let fw      = aligned_bytes!("../cyw43-firmware/corrupted/43439A0.bin");
+    let clm     = aligned_bytes!("../cyw43-firmware/corrupted/43439A0_clm.bin");
+    let nvram   = aligned_bytes!("../cyw43-firmware/corrupted/nvram_rp2040.bin");
     let mut rng = RoscRng;
 
+    let sda = p.PIN_16;
+    let scl = p.PIN_17;
+ 
     let pwr     = Output::new(p.PIN_23, Level::Low);
     let cs      = Output::new(p.PIN_25, Level::High);
     let adc     = Adc::new(p.ADC, Irqs, Default::default());
-
+    let i2c     = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c::Config::default());
     let mut pio0 =  Pio::new(p.PIO0, Irqs);
     let mut pio1 =  Pio::new(p.PIO1, Irqs);
 
-    // Sensors:
-    let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
-    let onewire          = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm0);
 
 
 
@@ -337,8 +383,8 @@ async fn main(spawner: Spawner)
         pio0.sm0,
         // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
         // See: https://github.com/embassy-rs/embassy/issues/3960.
-        // RM2_CLOCK_DIVIDER,
-        FixedU32::from_bits(0x0A00),
+        RM2_CLOCK_DIVIDER,
+        // FixedU32::from_bits(0x0500),
         pio0.irq0,
         cs,
         p.PIN_24,
@@ -357,7 +403,9 @@ async fn main(spawner: Spawner)
     control
         .set_power_management(cyw43::PowerManagementMode::None)
         .await;
-    Timer::after_millis(200).await;
+
+
+    Timer::after_millis(500).await;
     let config = Config::dhcpv4(Default::default());
     // Use static IP configuration instead of DHCP
     // let config = embassy_net::Config::ipv4_static(embassy_net::StaticConfigV4 {
@@ -373,36 +421,88 @@ async fn main(spawner: Spawner)
     static RESOURCES: StaticCell<StackResources<5>> = StaticCell::new();
     let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
 
+    info!("Spawning net task");
     spawner.spawn(unwrap!(net_task(runner)));
     let wifi_config = WifiConfig::new();
-    
-    while let Err(err) = control
-        .join(wifi_config.ssid, JoinOptions::new(wifi_config.password.as_bytes()))
-        .await
+
+
+    info!("Try joining:");
+    loop
     {
-        warn!("join failed: {:?}", err);
+        let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
+        join_options.auth    = cyw43::JoinAuth::Wpa2;
+
+        match embassy_futures::select::select(control.join(wifi_config.ssid, join_options), Timer::after_secs(5)).await
+        {
+            Either::First(wifi) => 
+            {
+                match wifi 
+                {
+                    Ok(_) => break, 
+                    Err(e) => 
+                    {
+                        error!("join failed: {:?}", e);
+                        warn!("Try again after 1s");
+                        control.leave().await;
+                        Timer::after_secs(1).await;
+                    }
+                }
+            }
+            Either::Second(_) => 
+            {
+                control.leave().await;
+                warn!("Wifi time out! try again ...");
+            } 
+        }
+
+
+        // match control.join(wifi_config.ssid, join_options).await
+        // {
+        //     Err(e) => 
+        //     {
+        //         control.leave().await;
+        //         error!("join failed: {:?}", e);
+        //         warn!("Try again after {}s", trial_secs);
+        //         Timer::after_secs(trial_secs).await;
+        //         trial_secs += 1;
+        //     }
+        //     Ok(_) => break,
+        // }
     }
+    info!("JOIN SUCCESS");
+    // while let Err(err) = control
+    //     .join(wifi_config.ssid, join_options)
+    //     .await
+    // {
+    //     error!("join failed: {:?}", err);
+    //     warn!("Try again after {}s", trial_secs);
+    //     Timer::after_secs(trial_secs).await;
+    //     trial_secs += 1;
+    // }
 
     info!("waiting for link...");
     stack.wait_link_up().await;
     
     info!("Waiting for DHCP...");
     stack.wait_config_up().await;
-    let cfg = wait_for_config(stack).await;
-    let local_addr = cfg.address.address();
-    info!("IP address: {:?}", local_addr);
+
+    // let cfg = wait_for_config(stack).await;
+    // let local_addr = cfg.address.address();
+    // info!("IP address: {:?}", local_addr);
 
     // And now we can use it!
     info!("Stack is up!");
 
-    // And now we can use it!
- 
-    static CHANNEL: MsgReciever = Channel::new();
-    // static ONEWIRE: StaticCell<OneWire<PIO0>> = StaticCell::new();
+ //  
+        // Sensors:
+    let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
+    let onewire          = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
+    let htu21            = Htu21d::new(i2c);
 
+    static CHANNEL: MsgReciever = Channel::new();
  
     spawner.spawn(unwrap!(mqtt_tasks(stack, &CHANNEL)));
-    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), onewire, core_temp_sensor)));
+    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), htu21, onewire, core_temp_sensor)));
 
     loop
     {
@@ -411,22 +511,9 @@ async fn main(spawner: Spawner)
         control.gpio_set(0, false).await;
         Timer::after_secs(1).await;
 
-        Timer::after(Duration::from_millis(100)).await;
     }
 }
 
  
 
-async fn wait_for_config(stack: Stack<'static>) -> embassy_net::StaticConfigV4 
-{
-    loop 
-    {
-        if let Some(config) = stack.config_v4()
-        {
-            return config.clone();
-        }
-        Timer::after_secs(1).await;
-        info!("wait for config");
-        // yield_now().await;
-    }
-}
+ 
