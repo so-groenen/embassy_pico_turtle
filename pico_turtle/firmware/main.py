@@ -7,8 +7,11 @@ import utime
 from utilities import WifiCredentials, connect_wifi
 from utilities import MQTTAsyncMeasure
 from utilities import OneWire
-import json
 
+import st7789
+import tft_config
+import vga2_bold_16x32 as font
+import vga1_16x16 as font_small
 # ==== hardware =====
 sensor_temp = machine.ADC(4)
 one_wire    = OneWire(machine.Pin(3))
@@ -19,6 +22,7 @@ i2c0_sda    = machine.Pin(16)
 i2c0_scl    = machine.Pin(17)
 i2c0        = machine.I2C(0, sda=i2c0_sda, scl=i2c0_scl)
 htu21d      = HTU21D(0x40, i2c0)
+tft         = tft_config.config(1)
 
 def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
@@ -50,8 +54,7 @@ async def measure_sensors(args):
         "temp_ext": measurements['t'],
         "humidity": measurements['h'],
     }
-    print(data["humidity"])
-    return json.dumps(data)
+    return data
  
 # ==== MQTT Topics ==== 
 TOPIC_LED_RES   = "api/led/result"
@@ -81,7 +84,7 @@ led_mqtt.config["stop_msg"]     = "finished" #optional
 
 background_mqtt_sensors = MQTTAsyncMeasure(TOPIC_SENSORS)  
 background_mqtt_sensors.config["callback"]     = measure_sensors
-background_mqtt_sensors.config["measure_ms"]   = 2000#ms
+background_mqtt_sensors.config["measure_ms"]   = 500#ms
 background_mqtt_sensors.config["publish_ms"]   = 2000#ms
 background_mqtt_sensors.config["total_time_s"] = MQTTAsyncMeasure.INFINITE # == 0
 
@@ -105,9 +108,12 @@ async def startup(client: MQTTClient):  # Respond to connectivity being (re)esta
         await client.subscribe(TOPIC_LED_QUERY, qos=1)  # renew subscriptions
 
 
+def get_text_y(n: int):
+    return 10 + n*(10 + font.HEIGHT)
+
 async def main(client: MQTTClient):
     connect_wifi(credentials, led_ok=led_blue, led_bad=led_red)
-
+    
     try:
         await client.connect()
     except Exception as e:
@@ -115,16 +121,76 @@ async def main(client: MQTTClient):
         return
     
     led_blue.toggle()
-    one_wire.scan()
+    if one_wire.scan():
+        print("One Wire init!!")
+    else:
+        raise OSError("One Wire could not be found")
+    tft.init()
+    tft.fill(st7789.BLACK)
+    tft.off()
+    
     for mqtt_tasks in (startup, message_reception):
         asyncio.create_task(mqtt_tasks(client))
 
-    background_mqtt_sensors.launch_measure_publish_task(client)
+    background_mqtt_sensors.launch_measure_publish_task(client) 
     print("Running!")
-    while True:
-        await asyncio.sleep(5)
- 
 
+    while True:
+
+        data = await background_mqtt_sensors.data_ready()
+
+
+        probe = f"Probe: {round(data["onewire"],2)}C"
+        ext   = f"Ext.: {round(data["temp_ext"],2)}C"
+        humid = f"Hmdty: {round(data["humidity"],1)}%"
+
+        uptime = f"Up: {data['uptime']}"
+        core  = f"Core: {data["core"]}C"
+
+        tft.text(font,
+                 "Ext. sensors:",
+                 10,
+                 get_text_y(0),
+                 st7789.RED,
+                 st7789.BLACK)
+        tft.text(font,
+                 probe,
+                 10,
+                 get_text_y(1),
+                 st7789.YELLOW,
+                 st7789.BLACK)
+        tft.text(font,
+                 ext,
+                 10,
+                 get_text_y(2),
+                 st7789.YELLOW,
+                 st7789.BLACK)
+        tft.text(font,
+                 humid,
+                 10,
+                 get_text_y(3),
+                 st7789.YELLOW,
+                 st7789.BLACK)
+        tft.text(font_small,
+                 core,
+                 10,
+                 get_text_y(4),
+                 st7789.GREEN,
+                 st7789.BLACK)
+        tft.text(font_small,
+                 uptime,
+                 10,
+                 get_text_y(4) + font_small.HEIGHT,
+                 st7789.GREEN,
+                 st7789.BLACK)
+        # tft.text(font,
+        #          uptime,
+        #          10,
+        #          get_text_y(6),
+        #          st7789.YELLOW,
+        #          st7789.BLUE)
+        # print(f"Got some data: {data}")
+        await asyncio.sleep_ms(100)
 
 
 client = MQTTClient(config)
@@ -135,6 +201,7 @@ try:
     asyncio.run(main(client))
 except KeyboardInterrupt:
     print("Goodbye")
+    # tft.fill(st7789.BLACK)
     led_red.low()
     led_blue.low()
 finally:

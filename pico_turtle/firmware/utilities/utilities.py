@@ -3,7 +3,7 @@ import uasyncio as asyncio
 import network
 import machine, onewire, ds18x20, utime
 from mqtt_as import MQTTClient 
-
+import json
 
 # ==== Data Structures ====
 
@@ -19,6 +19,38 @@ class GuardLockValue:
     async def write(self, value):
         async with self.lock:
             self.value = value
+
+
+
+# Copyright (c) 2018-2020 Peter Hinch
+# Released under the MIT License (MIT) - see LICENSE file
+# https://github.com/peterhinch/micropython-async/blob/master/v3/primitives/semaphore.py
+class BinarySemaphore:
+    def __init__(self, value=1):
+        self._count = value
+        self._event = asyncio.Event()
+
+    async def __aenter__(self):
+        await self.acquire()
+        return self
+
+    async def __aexit__(self, *args):
+        self.release()
+        await asyncio.sleep(0)
+
+    async def acquire(self):
+        self._event.clear()
+        while self._count == 0:  # Multiple tasks may be waiting for
+            await self._event.wait()  # a release
+            self._event.clear()
+            # When we yield, another task may succeed. In this case
+            await asyncio.sleep(0)  # the loop repeats
+        self._count -= 1
+
+    def release(self):
+        self._event.set()
+        if not self._count:
+            self._count += 1
 
 # ==== MQTT Measure & Publish ===== 
 
@@ -42,17 +74,25 @@ class MQTTAsyncMeasure:
             "start_msg"   : "",
             "stop_msg"    : ""
         }
+        self.semaphore  = BinarySemaphore(value=0)
+
+
+    async def data_ready(self):
+        await self.semaphore.acquire()
+        return await self.measure.read()
 
     async def make_measure(self, measure_coro, delay_ms: int, args = None):
         while True:
             result = await measure_coro(args)
             await self.measure.write(result)
+            self.semaphore.release()
             await asyncio.sleep_ms(delay_ms)
-    
+
     async def publish_measure(self, client: MQTTClient, delay_ms: int, units: str, qos: int):
         while True:
-            value = await self.measure.read()
-            await client.publish(self.topic, f"{value}{units}", qos=qos)
+            data_dict = await self.measure.read()
+ 
+            await client.publish(self.topic, json.dumps(data_dict), qos=qos)
             await asyncio.sleep_ms(delay_ms)
     
     async def measure_and_send(self, client: MQTTClient, total_time_s, args = None):
