@@ -225,7 +225,7 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
     {
         let mut client_buffer =  [0; 1024];
         let mut client_buffer =  BumpBuffer::new(&mut client_buffer); // Bumpbuffer does NOT own the buffer, hence we need to create a new one after each loop iteration.
- 
+        info!("stack is up: {}", stack.is_link_up());
         if let Err(e) = mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, rx, &mut client_buffer).await
         {
             error!("Mqtt connection fail: {:?}", e);
@@ -360,9 +360,9 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
 async fn main(spawner: Spawner) 
 {
     let p       = embassy_rp::init(Default::default());
-    let fw      = aligned_bytes!("../cyw43-firmware/corrupted/43439A0.bin");
-    let clm     = aligned_bytes!("../cyw43-firmware/corrupted/43439A0_clm.bin");
-    let nvram   = aligned_bytes!("../cyw43-firmware/corrupted/nvram_rp2040.bin");
+    let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");
+    let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");
+    let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
     let mut rng = RoscRng;
 
     let sda = p.PIN_16;
@@ -454,7 +454,6 @@ async fn main(spawner: Spawner)
                 warn!("Wifi time out! try again ...");
             } 
         }
-
 
         // match control.join(wifi_config.ssid, join_options).await
         // {
