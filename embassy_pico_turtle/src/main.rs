@@ -1,7 +1,4 @@
-//! This example uses rust-mqtt on the RP Pico 2 W.
-//! It Publishes "Hello, World" periodically every 3 seconds on the topic "api/sensors" to mimic sending sensor values to a broker
-//! Subscribes to the topic "api/queries", to mimic recieving queries (ie, smartphone device telling the pi pico to start measuring)
-
+ 
 #![no_std]
 #![no_main]
 #![feature(int_roundings)]
@@ -40,7 +37,7 @@ use defmt::*;
 use embassy_executor::Spawner;
 use embassy_futures::{select::Either};
 use embassy_net::{IpAddress, IpEndpoint, tcp::client::{TcpClient, TcpClientState, TcpConnection}};
-use embassy_net::{Config, Ipv4Cidr, Stack, StackResources};
+use embassy_net::{Config, StackResources};
 use embassy_rp::gpio::{Level, Output};
 use embassy_rp::peripherals::{DMA_CH0, I2C0, PIO0, PIO1};
 use embassy_rp::pio::{InterruptHandler, Pio};
@@ -82,6 +79,10 @@ const BUFFER_TX: usize  = 512;
 
 const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
 const HOST_PORT: u16     = 1883;
+
+
+const PIO_STATEMACHINE: usize = 1;
+const SENSOR_ERRVAL: f32      = -1_f32;
 
 type MsgReciever = Channel<CriticalSectionRawMutex, SensorData, 16>;
 type MsgSender   = Sender<'static, CriticalSectionRawMutex, SensorData, 16>;
@@ -139,8 +140,6 @@ impl Precision for f32
     }
 }
 
-const PIO_STATEMACHINE: usize = 1;
-const SENSOR_ERRVAL: f32      = -1_f32;
 
 
 #[embassy_executor::task]
@@ -149,17 +148,18 @@ async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut on
 
     let start = Instant::now();
 
-    if let Err(e) = onewire.scan().await
-    {
-        error!("Probe disconnected: {:?}", e);
-        return;
-    }
     if let Err(e) = htu21.init().await
     {
         error!("Could not init htu21 sensor: {:?}", e);
         return;
     }
 
+    if let Err(e) = onewire.scan().await
+    {
+        error!("Probe disconnected: {:?}", e);
+        return;
+    }
+    
     loop 
     {   
         let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
@@ -285,7 +285,7 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
     {
         Ok(Event::Suback(_)) =>
         {
-            info!("Subscribed with reason code")
+            info!("Subscribed with reason code");
         }
         Ok(e) => 
         {
@@ -365,6 +365,8 @@ async fn main(spawner: Spawner)
     let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
     let mut rng = RoscRng;
 
+
+    
     let sda = p.PIN_16;
     let scl = p.PIN_17;
  
@@ -374,8 +376,6 @@ async fn main(spawner: Spawner)
     let i2c     = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c::Config::default());
     let mut pio0 =  Pio::new(p.PIO0, Irqs);
     let mut pio1 =  Pio::new(p.PIO1, Irqs);
-
-
 
 
     let spi     = PioSpi::new(
@@ -432,7 +432,9 @@ async fn main(spawner: Spawner)
         let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
         join_options.auth    = cyw43::JoinAuth::Wpa2;
 
-        match embassy_futures::select::select(control.join(wifi_config.ssid, join_options), Timer::after_secs(5)).await
+        let join_future = control.join(wifi_config.ssid, join_options);
+
+        match embassy_futures::select::select(join_future, Timer::after_secs(5)).await
         {
             Either::First(wifi) => 
             {
@@ -455,29 +457,10 @@ async fn main(spawner: Spawner)
             } 
         }
 
-        // match control.join(wifi_config.ssid, join_options).await
-        // {
-        //     Err(e) => 
-        //     {
-        //         control.leave().await;
-        //         error!("join failed: {:?}", e);
-        //         warn!("Try again after {}s", trial_secs);
-        //         Timer::after_secs(trial_secs).await;
-        //         trial_secs += 1;
-        //     }
-        //     Ok(_) => break,
-        // }
+       
     }
     info!("JOIN SUCCESS");
-    // while let Err(err) = control
-    //     .join(wifi_config.ssid, join_options)
-    //     .await
-    // {
-    //     error!("join failed: {:?}", err);
-    //     warn!("Try again after {}s", trial_secs);
-    //     Timer::after_secs(trial_secs).await;
-    //     trial_secs += 1;
-    // }
+ 
 
     info!("waiting for link...");
     stack.wait_link_up().await;
@@ -485,11 +468,7 @@ async fn main(spawner: Spawner)
     info!("Waiting for DHCP...");
     stack.wait_config_up().await;
 
-    // let cfg = wait_for_config(stack).await;
-    // let local_addr = cfg.address.address();
-    // info!("IP address: {:?}", local_addr);
-
-    // And now we can use it!
+ 
     info!("Stack is up!");
 
  //  

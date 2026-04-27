@@ -3,9 +3,11 @@
 
 #![no_std]
 #![no_main]
+mod turtle;
+ 
 use core::{fmt, mem};
 use core::ops::BitOr;
-
+use core::option;
 use defmt::*;
 use embassy_executor::Spawner;
 use embassy_rp::gpio::{Level, Output};
@@ -13,10 +15,15 @@ use embassy_rp::spi::{self, Async, Spi};
 use embassy_rp::{Peri, bind_interrupts};
 use embassy_rp::peripherals::{DMA_CH0, PIN_3, PIO0}; 
 use embassy_time::{Delay, Duration, Timer};
+
 use heapless::{String, format};
 use crate::font::Font;
-
+use tinygif::Gif;
 use {defmt_rtt as _, panic_probe as _};
+use embedded_graphics::pixelcolor::raw::{BigEndian, LittleEndian};
+use embedded_graphics::image::ImageDrawable;
+use embedded_graphics::framebuffer::Framebuffer;
+use embedded_graphics::pixelcolor::Rgb565;
 
 mod vga1_16x32;
 mod font;
@@ -149,7 +156,7 @@ pub struct ST7789Display<'a,
     /// the height of the display in pixels
     height: u16,
 }
-const BUFFER_SIZE: u16 = 1024;
+const BUFFER_SIZE: u16 = 4096;
 
 impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instance>  ST7789Display<'a,K,M,N,T>
 {
@@ -189,13 +196,15 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         Timer::after_millis(10).await;  
         i.send_command(Command::Noron).await?;
         Timer::after_millis(10).await;  
-        i.bl_pin.set(true);
         i.fill(0).await?;
         i.send_command(Command::Dispon).await?;
         Timer::after_millis(500).await;  
         Ok(i)
     }
-
+    pub fn set_backlight(&mut self, val: bool)
+    {
+        self.bl_pin.set(val);
+    }
     pub async fn hard_reset(&mut self)
     {
         if self.reset_pin.is_none()
@@ -205,16 +214,12 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         self.cs_pin.set(false);
         self.reset_pin.set(true);
         Timer::after_millis(50).await;
-        // delay.delay_ms(50);
         self.reset_pin.set(false);
-        // delay.delay_ms(50);
         Timer::after_millis(50).await;  
         self.reset_pin.set(true);
-        // delay.delay_ms(150);
         Timer::after_millis(150).await;
         self.cs_pin.set(true);
     }
-
     /// Write Spi command to the display.
     pub async fn send_command(&mut self, command: Command) -> Result<(),spi::Error>
     {
@@ -224,8 +229,14 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         self.cs_pin.set(true);
         Ok(())
     }
-
-        /// Write Spi data to the display.
+    #[inline(always)]
+    pub async fn send_command_no_cs(&mut self, command: Command) -> Result<(),spi::Error>
+    {
+        self.dc_pin.set_low();
+        self.spi.write(&[command as u8]).await?;
+        Ok(())
+    }
+    /// Write Spi data to the display.
     pub async fn send_data(&mut self, data: &[u8]) -> Result<(),spi::Error>
     {
         self.cs_pin.set(false);
@@ -234,6 +245,7 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         self.cs_pin.set(true);
         Ok(())
     }
+    
     pub async fn send_command_data(&mut self, command: Command, data: &[u8]) -> Result<(),spi::Error>
     {
         self.cs_pin.set(false);
@@ -244,7 +256,15 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         self.cs_pin.set(true);
         Ok(())
     }
- 
+    pub async fn send_command_data_no_cs(&mut self, command: Command, data: &[u8]) -> Result<(),spi::Error>
+    {
+        self.dc_pin.set_low();
+        self.spi.write(&[command as u8]).await?;
+        self.dc_pin.set_high();
+        self.spi.write(data).await?;
+        Ok(())
+    }
+
     /// Reset by sending a software reset command.
     /// It will be called automatically when created.
     /// It is usually called after `hard_reset`.
@@ -299,10 +319,12 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         Ok(())
     }
 
+    //  TODO: THis function is only called once in set_window; ==> remove self.cs_pin.set(false)/(true) and keep it outside
+
     /// Select columns.
     async fn set_columns(&mut self, start: u16, end: u16) -> Result<(),spi::Error> {
         defmt::assert!(start <= end && end <= self.width);
-        self.send_command_data(
+        self.send_command_data( 
             Command::Caset,
             &[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]
         ).await?;
@@ -319,14 +341,38 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         // self.send_data(&[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]).await?;
         Ok(())
     }
+    #[inline(always)]
+    async fn set_columns_no_cs(&mut self, start: u16, end: u16) -> Result<(),spi::Error> {
+        defmt::assert!(start <= end && end <= self.width);
+        self.send_command_data_no_cs( 
+            Command::Caset,
+            &[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]
+        ).await?;
+        // self.send_data(&[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]).await?;
+        Ok(())
+    }
 
+    #[inline(always)]
+    async fn set_rows_no_cs(&mut self, start: u16, end: u16) -> Result<(),spi::Error> {
+        defmt::assert!(start <= end && end <= self.height);
+        self.send_command_data_no_cs(
+            Command::Raset,
+            &[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]).await?;
+        // self.send_data(&[(start >> 8) as u8, (start & 0xff) as u8, (end >> 8) as u8, (end & 0xff) as u8]).await?;
+        Ok(())
+    }
 
 
     /// Select a window.
     async fn set_window(&mut self, start_x: u16, start_y: u16, end_x: u16, end_y: u16)-> Result<(),spi::Error> {
-        self.set_columns(start_x, end_x).await?;
-        self.set_rows(start_y, end_y).await?;
-        self.send_command(Command::Ramwr).await?;
+        self.cs_pin.set(false);
+        self.set_columns_no_cs(start_x, end_x).await?;
+        self.set_rows_no_cs(start_y, end_y).await?;
+        self.send_command_no_cs(Command::Ramwr).await?;
+        self.cs_pin.set(true);
+        // self.set_columns(start_x, end_x).await?;
+        // self.set_rows(start_y, end_y).await?;
+        // self.send_command(Command::Ramwr).await?;
         Ok(())
     }
 
@@ -362,7 +408,7 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         let mut index = 0;
         for _ in 0..chunks {
             for i in 0..BUFFER_SIZE {
-                buf[i as usize * 2] = (bitmap[index] >> 8) as u8;
+                buf[i as usize * 2]     = (bitmap[index] >> 8) as u8;
                 buf[i as usize * 2 + 1] = (bitmap[index] & 0xff) as u8;
                 index += 1;
             }
@@ -370,7 +416,7 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         }
         if rest > 0 {
             for i in 0..rest {
-                buf[i as usize * 2] = (bitmap[index] >> 8) as u8;
+                buf[i as usize * 2]     = (bitmap[index] >> 8) as u8;
                 buf[i as usize * 2 + 1] = (bitmap[index] & 0xff) as u8;
                 index += 1;
             }
@@ -395,11 +441,11 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
         self.set_window(x, y, x + width - 1, y + height - 1).await?;
         let pixel: [u8; 2] = [(color >> 8) as u8, (color & 0xff) as u8];
         let chunks = (width * height) / BUFFER_SIZE;
-        let rest = (width * height) % BUFFER_SIZE;
+        let rest   = (width * height) % BUFFER_SIZE;
 
         let buf: &mut [u8] = &mut [0u8; BUFFER_SIZE as usize * 2];
         for i in 0..BUFFER_SIZE {
-            buf[i as usize * 2] = pixel[0];
+            buf[i as usize * 2]     = pixel[0];
             buf[i as usize * 2 + 1] = pixel[1];
         }
 
@@ -574,52 +620,93 @@ impl<'a, K: OptionalOutput, M: OptionalOutput, N: OptionalOutput, T: spi::Instan
 
 
 
+ 
+
 const MONITOR_ASYNC: bool = true;
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
-    info!("Measuring & checking for disconnect");
     let mut config   = spi::Config::default();
     config.frequency = 50_000_000; 
 
     let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
+    // let img  = include_bytes!("./bf_u16_240x240_N22.bin");
+
+    let im: Gif<Rgb565> = tinygif::Gif::from_slice(include_bytes!("anime-girl.gif")).unwrap();
+
 
     let reset_pin = NonePin::new();
     let dc_pin = Output::new(p.PIN_9, Level::High);
     let cs_pin = Output::new(p.PIN_5, Level::High);
     let bl_pin = Output::new(p.PIN_3, Level::High);
 
-
+ 
     let mut display = ST7789Display::new(reset_pin, dc_pin, cs_pin, bl_pin, spi, 240, 240, Rotation::Landscape).await.unwrap();
-    let font        = vga1_16x32::VGA1_16X32;
+    display.set_backlight(false);
+    // let font        = vga1_16x32::VGA1_16X32;
 
-    let text = "Bad Apple";
-    let (w, h) = font.measure_text(text);
-    let mut color = 0x1d38;
-    display.fill(color).await.unwrap();
-    display.draw_text((240 - w) / 2, (240 - h) / 2, text, &font, 0xffff, 0).await.unwrap();
+    display.fill(0).await.unwrap();
+    display.set_rotation(Rotation::Landscape).await.unwrap();
 
-    let mut x = 0_u16;
-    let mut y = 2_u16;
-    
+    // let n_frames        = 22;
+    // let bytes_per_frame = img.len()/n_frames;
+    // let total           = img.len() - bytes_per_frame;
+    // let mut n = 0;
+
+
+    let mut fb: Framebuffer<Rgb565,_,BigEndian,220,220,
+        { embedded_graphics::framebuffer::buffer_size::<Rgb565>(220, 220) },
+    > = Framebuffer::new();
+
+    let mut frame_it = im.frames();
+
     loop
     {
-        let s: String<20> = format!(20; "x = {}, y = {}", x, y).unwrap();
-        let (w, h)        = font.measure_text(&s[..]);
+        match frame_it.next()
+        {
+            Some(frame) =>
+            {
+                frame.draw(&mut fb).unwrap();
+                display.draw_color_buf_raw(fb.data(), 10, 10, 220, 220).await.unwrap();
+                Timer::after_millis(10).await;
+            },
+            None        => {frame_it = im.frames()},
+        };
 
 
-        display.draw_text((240 - w) / 2, (240 - h) / 2, &s[..], &font, 0xffff, 0).await.unwrap();
 
-        info!("Hey");
-        Timer::after(Duration::from_secs(5)).await;
-        color += 4;
-        display.fill(color).await.unwrap();
-        Timer::after(Duration::from_secs(1)).await;
 
-        x =  (x + 1).rem_euclid(100);
-        y += (y + 1).rem_euclid(100);
+        // display.draw_color_buf_raw(&img[n..n+bytes_per_frame], 0, 0, 240, 240).await.unwrap();
+        // n = (n + bytes_per_frame)%total;
     }
+
+    // let text = "Bad Apple";
+    // let (w, h) = font.measure_text(text);
+    // let mut color = 0x1d38;
+    // display.fill(color).await.unwrap();
+    // display.draw_text((240 - w) / 2, (240 - h) / 2, text, &font, 0xffff, 0).await.unwrap();
+
+    // let mut x = 0_u16;
+    // let mut y = 2_u16;
+    
+    // loop
+    // {
+    //     let s: String<20> = format!(20; "x = {}, y = {}", x, y).unwrap();
+    //     let (w, h)        = font.measure_text(&s[..]);
+
+
+    //     display.draw_text((240 - w) / 2, (240 - h) / 2, &s[..], &font, 0xffff, 0).await.unwrap();
+
+    //     info!("Hey");
+    //     Timer::after(Duration::from_secs(5)).await;
+    //     color += 4;
+    //     display.fill(color).await.unwrap();
+    //     Timer::after(Duration::from_secs(1)).await;
+
+    //     x =  (x + 1).rem_euclid(100);
+    //     y += (y + 1).rem_euclid(100);
+    // }
 }
 
  

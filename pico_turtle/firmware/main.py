@@ -8,7 +8,7 @@ from utilities import WifiCredentials, connect_wifi
 from utilities import MQTTAsyncMeasure
 from utilities import OneWire
 
-import st7789
+# import st7789
 import tft_config
 import vga2_bold_16x32 as font
 import vga1_16x16 as font_small
@@ -22,7 +22,7 @@ i2c0_sda    = machine.Pin(16)
 i2c0_scl    = machine.Pin(17)
 i2c0        = machine.I2C(0, sda=i2c0_sda, scl=i2c0_scl)
 htu21d      = HTU21D(0x40, i2c0)
-tft         = tft_config.config(1)
+# tft         = tft_config.config(1)
 
 def measure_core_temperature():
     reading = sensor_temp.read_u16() * 3.3 / 65535
@@ -125,9 +125,9 @@ async def main(client: MQTTClient):
         print("One Wire init!!")
     else:
         raise OSError("One Wire could not be found")
-    tft.init()
-    tft.fill(st7789.BLACK)
-    tft.off()
+    # tft.init()
+    # tft.fill(st7789.BLACK)
+    # tft.off()
     
     for mqtt_tasks in (startup, message_reception):
         asyncio.create_task(mqtt_tasks(client))
@@ -140,49 +140,49 @@ async def main(client: MQTTClient):
         data = await background_mqtt_sensors.data_ready()
 
 
-        probe = f"Probe: {round(data["onewire"],2)}C"
-        ext   = f"Ext.: {round(data["temp_ext"],2)}C"
-        humid = f"Hmdty: {round(data["humidity"],1)}%"
+        # probe = f"Probe: {round(data["onewire"],2)}C"
+        # ext   = f"Ext.: {round(data["temp_ext"],2)}C"
+        # humid = f"Hmdty: {round(data["humidity"],1)}%"
 
-        uptime = f"Up: {data['uptime']}"
-        core  = f"Core: {data["core"]}C"
+        # uptime = f"Up: {data['uptime']}"
+        # core  = f"Core: {data["core"]}C"
 
-        tft.text(font,
-                 "Ext. sensors:",
-                 10,
-                 get_text_y(0),
-                 st7789.RED,
-                 st7789.BLACK)
-        tft.text(font,
-                 probe,
-                 10,
-                 get_text_y(1),
-                 st7789.YELLOW,
-                 st7789.BLACK)
-        tft.text(font,
-                 ext,
-                 10,
-                 get_text_y(2),
-                 st7789.YELLOW,
-                 st7789.BLACK)
-        tft.text(font,
-                 humid,
-                 10,
-                 get_text_y(3),
-                 st7789.YELLOW,
-                 st7789.BLACK)
-        tft.text(font_small,
-                 core,
-                 10,
-                 get_text_y(4),
-                 st7789.GREEN,
-                 st7789.BLACK)
-        tft.text(font_small,
-                 uptime,
-                 10,
-                 get_text_y(4) + font_small.HEIGHT,
-                 st7789.GREEN,
-                 st7789.BLACK)
+        # tft.text(font,
+        #          "Ext. sensors:",
+        #          10,
+        #          get_text_y(0),
+        #          st7789.RED,
+        #          st7789.BLACK)
+        # tft.text(font,
+        #          probe,
+        #          10,
+        #          get_text_y(1),
+        #          st7789.YELLOW,
+        #          st7789.BLACK)
+        # tft.text(font,
+        #          ext,
+        #          10,
+        #          get_text_y(2),
+        #          st7789.YELLOW,
+        #          st7789.BLACK)
+        # tft.text(font,
+        #          humid,
+        #          10,
+        #          get_text_y(3),
+        #          st7789.YELLOW,
+        #          st7789.BLACK)
+        # tft.text(font_small,
+        #          core,
+        #          10,
+        #          get_text_y(4),
+        #          st7789.GREEN,
+        #          st7789.BLACK)
+        # tft.text(font_small,
+        #          uptime,
+        #          10,
+        #          get_text_y(4) + font_small.HEIGHT,
+        #          st7789.GREEN,
+        #          st7789.BLACK)
         # tft.text(font,
         #          uptime,
         #          10,

@@ -1,5 +1,4 @@
-use embassy_rp::{Peri, PeripheralType};
-use embassy_rp::peripherals::{PIN_3};
+use embassy_rp::Peri;
 use embassy_rp::pio::{Common, Instance, PioPin, StateMachine};
 use embassy_rp::pio_programs::onewire::{PioOneWire, PioOneWireProgram, PioOneWireSearch};
  

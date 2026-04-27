@@ -13,4 +13,5 @@ dependencies = [
 members = [
     "fastapi_dashboard",
     "pico_turtle",
+    "jpeg_to_binaries",
 ]
