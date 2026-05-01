@@ -2,10 +2,9 @@
 #![no_std]
 
  
-// use core::option;
 use defmt::*;
 use embassy_executor::Spawner;
-// use embassy_futures::select::{self, Either, select4};
+use embassy_futures::select::{Either, select};
 use embassy_rp::gpio::{self, Input, Level, Output};
 use embassy_rp::spi::{self, Spi};
 use embassy_rp::{bind_interrupts};
@@ -13,13 +12,12 @@ use embassy_rp::peripherals::DMA_CH0;
 
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::channel::{Channel};
-// use embassy_sync::signal::Signal;
-use embassy_time::Timer;
+use embassy_time::{Duration, Timer};
 
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
  
 
-use tinygif::Gif;
+use tinygif::{FrameIterator, Gif};
 use {defmt_rtt as _, panic_probe as _};
 use embedded_graphics::pixelcolor::raw::BigEndian;
 use embedded_graphics::image::ImageDrawable;
@@ -47,24 +45,59 @@ impl GifState {
     }
 }
 
-static CHANNEL:     Channel<ThreadModeRawMutex, GifState, 64> = Channel::new();
  
-  
+enum Command
+{
+    Next(GifState),
+    Sleep,
+    WakeUp(GifState)
+}  
+
+static COMMANDS:     Channel<ThreadModeRawMutex, Command, 64> = Channel::new();
+
+
 #[embassy_executor::task]
-async fn gif_toggle(mut button: Input<'static>, button_signal: &'static Channel<ThreadModeRawMutex, GifState, 64>)
+async fn gif_toggle(mut button: Input<'static>, commands: &'static Channel<ThreadModeRawMutex, Command, 64>)
 {
     let mut current = GifState::NarutoSmile;
-    button_signal.send(current).await;
-    
+    commands.send(Command::Next(current)).await;
+
+    let sleep_after = Duration::from_secs(5);
     loop
     {
+        // Break the loop only when sleep mode
+        loop
+        {
+            match select(Timer::after(sleep_after), button.wait_for_falling_edge()).await
+            {
+                Either::First(_)  => 
+                {
+                    info!("Got to sleep");
+                    commands.send(Command::Sleep).await;
+                    break;
+                }
+                Either::Second(_) =>
+                {
+                    info!("Go Next");
+                    current = current.next();
+                    commands.send(Command::Next(current)).await;
+                    Timer::after_millis(100).await;
+                }
+            }
+        }
+
+        // Wait for Wake Up push!!!
         button.wait_for_falling_edge().await;
-        info!("Pressed!");
-        current = current.next();
-        button_signal.send(current).await;
+        info!("Wake up!");
+        commands.send(Command::WakeUp(GifState::NarutoSmile)).await;
         Timer::after_millis(100).await;
+
     }
 }   
+
+
+const DISPLAY_WIDTH:  usize = 240;
+const DISPLAY_HEIGHT: usize = 240;
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) 
@@ -79,7 +112,7 @@ async fn main(spawner: Spawner)
     
     let smile_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("assets/naruto-smile.gif")).unwrap();
     let uzumaki_gif: Gif<Rgb565> = tinygif::Gif::from_slice(include_bytes!("assets/naruto-uzumaki-anime.gif")).unwrap();
-
+ 
     let reset_pin = NoPin::new();
     // let dc_pin = Output::new(p.PIN_9, Level::High);
     // let cs_pin = Output::new(p.PIN_5, Level::High);
@@ -90,10 +123,17 @@ async fn main(spawner: Spawner)
     
     let button = Input::new(p.PIN_6, gpio::Pull::Up);
 
-    let mut display = ST7789Display::new(reset_pin, dc_pin, cs_pin, bl_pin, spi, 240, 240, Rotation::Landscape).await.unwrap();
+    let mut display = ST7789Display::new(
+        reset_pin,
+        dc_pin, cs_pin, 
+        bl_pin, spi, 
+        DISPLAY_WIDTH as u16, 
+        DISPLAY_HEIGHT as u16, 
+        Rotation::Landscape).await.unwrap();
+
     display.set_backlight(true);
  
-    display.fill(0).await.unwrap();
+    display.fill(0x0000).await.unwrap();
     display.set_rotation(Rotation::Landscape).await.unwrap();
 
  
@@ -102,33 +142,44 @@ async fn main(spawner: Spawner)
  
     let mut fb_uzu: Framebuffer<Rgb565,_,BigEndian,220,170,{buffer_size::<Rgb565>(220, 170)}>   = Framebuffer::new();
     let mut fb_smile: Framebuffer<Rgb565,_,BigEndian,220,220,{buffer_size::<Rgb565>(220, 220)}> = Framebuffer::new();
-    
-
-    spawner.spawn(unwrap!(gif_toggle(button, &CHANNEL)));
-     
-    let mut current_gif = CHANNEL.receive().await;
-    let mut frame_it    = match current_gif
-    {
-        GifState::NarutoSmile => smile_gif.frames(),
-        GifState::Uzumaki     => uzumaki_gif.frames(),
-    };
-    
  
+
+    spawner.spawn(unwrap!(gif_toggle(button, &COMMANDS)));
+     
+
+    let mut current_gif = match COMMANDS.receive().await
+    {
+        Command::Next(gif) => gif,
+        _                  => GifState::NarutoSmile,
+    };
+
+    let make_new_frame_it = |gif: GifState| -> FrameIterator<'_, Rgb565>
+    {
+        match gif
+        {
+            GifState::NarutoSmile => smile_gif.frames(),
+            GifState::Uzumaki     => uzumaki_gif.frames(),
+        }
+    };
+    let mut frame_it = make_new_frame_it(current_gif);
+    let mut sleeping = false;
     loop 
     {   
-        if let Ok(new_gif) = CHANNEL.try_receive()
+        if sleeping
         {
-            current_gif = new_gif;
-            info!("new state: {:?}", current_gif);
-            display.fill(0).await.unwrap();
-            frame_it    = match current_gif
+            match COMMANDS.receive().await
             {
-                GifState::NarutoSmile => smile_gif.frames(),
-                GifState::Uzumaki     => uzumaki_gif.frames(),
-            };
+                Command::WakeUp(new_gif) => 
+                {
+                    sleeping    = false;
+                    current_gif = new_gif;
+                    frame_it    = make_new_frame_it(current_gif);
+                    display.fill(0x0000).await.expect("Could not fill");
+                    display.set_sleep_mode(false).await.expect("Could not wake up");
+                }
+                _ => {}
+            }
         }
-
- 
         match frame_it.next()
         {
             Some(frame) =>
@@ -138,7 +189,7 @@ async fn main(spawner: Spawner)
                     GifState::NarutoSmile => 
                     {
                         frame.draw(&mut fb_smile).unwrap();
-                        display.draw_color_buf_raw(fb_smile.data(), 0, 0, w, h).await.unwrap()
+                        display.draw_color_buf_raw(fb_smile.data(), 10, 10, w, h).await.unwrap()
                     }
                     GifState::Uzumaki     => 
                     {
@@ -146,20 +197,36 @@ async fn main(spawner: Spawner)
                         display.draw_color_buf_raw(fb_uzu.data(), 10, 35, 220, 170).await.unwrap()
                     }
                 };
-                // frame.draw(&mut fb).unwrap();
-                // display.draw_color_buf_raw(fb.data(), 0, 0, 240, 240).await.unwrap();
-
-                Timer::after_millis(75).await;
             },
-            None        =>
+            None =>
             {
-                frame_it =  match current_gif
-                {
-                    GifState::NarutoSmile => smile_gif.frames(),
-                    GifState::Uzumaki     => uzumaki_gif.frames(),
-                };
+                frame_it =  make_new_frame_it(current_gif);
             }
         };
+
+        match select(Timer::after_millis(60), COMMANDS.receive()).await
+        {
+            Either::First(_)    => continue,
+            Either::Second(cmd) =>
+            {
+                match cmd 
+                {
+                    Command::Sleep => 
+                    {
+                        sleeping = true;
+                        display.set_sleep_mode(true).await.expect("Could not go to sleep")
+                    }
+                    Command::Next(gif) | Command::WakeUp(gif) => 
+                    {
+                        current_gif = gif;
+                        frame_it    = make_new_frame_it(current_gif);
+                        display.fill(0x0000).await.expect("Could not fill");
+                    },
+                    // Command::WakeUp(_)    => {},
+                }
+            } 
+        }
+
     }
 
 }
