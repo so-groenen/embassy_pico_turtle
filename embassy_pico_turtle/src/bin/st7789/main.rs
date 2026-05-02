@@ -9,11 +9,10 @@ use embassy_rp::gpio::{self, Input, Level, Output};
 use embassy_rp::spi::{self, Spi};
 use embassy_rp::{bind_interrupts};
 use embassy_rp::peripherals::DMA_CH0; 
-
+use embassy_sync::pubsub::{PubSubChannel,Subscriber,Publisher};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
-use embassy_sync::channel::{Channel};
+use embassy_sync::channel::Channel;
 use embassy_time::{Duration, Timer};
-
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
  
 
@@ -23,7 +22,7 @@ use embedded_graphics::pixelcolor::raw::BigEndian;
 use embedded_graphics::image::ImageDrawable;
 use embedded_graphics::framebuffer::{Framebuffer, buffer_size};
 use embedded_graphics::pixelcolor::Rgb565;
-
+use embassy_rp::clocks::RoscRng;
 bind_interrupts!(struct Irqs {
     DMA_IRQ_0 => embassy_rp::dma::InterruptHandler<DMA_CH0>;
 });
@@ -53,7 +52,19 @@ enum Command
     WakeUp(GifState)
 }  
 
-static COMMANDS:     Channel<ThreadModeRawMutex, Command, 64> = Channel::new();
+#[derive(Clone,Copy,Format)]
+struct SensData(f32);
+
+const MAX_SUB: usize = 2;
+const MAX_PUB: usize = 1;
+const MAX_CAP: usize = 4;
+
+type SensorPubSubChannel = PubSubChannel<ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
+
+static COMMANDS:        Channel<ThreadModeRawMutex, Command, 64> = Channel::new();
+static PUBSUB_CHANNEL:  SensorPubSubChannel = SensorPubSubChannel::new();
 
 
 #[embassy_executor::task]
@@ -95,6 +106,34 @@ async fn gif_toggle(mut button: Input<'static>, commands: &'static Channel<Threa
     }
 }   
 
+
+#[embassy_executor::task]
+async fn sensor_task(publisher: SensorPublisher)
+{
+    // let publisher = pubsub.publisher().expect("Could not create publisher");
+    let mut rng   = RoscRng;
+    let delta     = 10_f32;
+    let start     = 20_f32;
+    
+    loop 
+    {
+        let new_temp = start + delta*(rng.next_u32() as f32 / u32::MAX as f32);
+        let data     = SensData(new_temp);
+        info!("SENSOR: measuring {:?}", data);
+        publisher.publish_immediate(data);
+        Timer::after_millis(2000).await;
+    }
+}
+
+#[embassy_executor::task]
+async fn mqtt_task(mut subscriber: SensorSubscriber)
+{
+    loop 
+    {
+        let data = subscriber.next_message_pure().await;
+        info!("MQTT: Sending {:?}", data);
+    }
+}
 
 const DISPLAY_WIDTH:  usize = 240;
 const DISPLAY_HEIGHT: usize = 240;
@@ -143,9 +182,13 @@ async fn main(spawner: Spawner)
     let mut fb_uzu: Framebuffer<Rgb565,_,BigEndian,220,170,{buffer_size::<Rgb565>(220, 170)}>   = Framebuffer::new();
     let mut fb_smile: Framebuffer<Rgb565,_,BigEndian,220,220,{buffer_size::<Rgb565>(220, 220)}> = Framebuffer::new();
  
-
+    let publisher  = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
+    let subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create subscriber");
+    
     spawner.spawn(unwrap!(gif_toggle(button, &COMMANDS)));
-     
+    spawner.spawn(unwrap!(sensor_task(publisher)));
+    spawner.spawn(unwrap!(mqtt_task(subscriber)));
+
 
     let mut current_gif = match COMMANDS.receive().await
     {
