@@ -60,13 +60,13 @@ use embassy_net::Ipv4Address;
  
 
 #[derive(Serialize, Deserialize)]
-struct SensorData {
+struct SensorData
+{
     uptime:  String<32>,
     onewire: f32,
     core: f32,
     ext_temp: f32,
     humidity: f32,
-
 }
 
 
@@ -103,6 +103,8 @@ impl SensorData
         Self { uptime, onewire: onewire_temp, core: core_temp, ext_temp, humidity}
     }
 }
+
+
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
