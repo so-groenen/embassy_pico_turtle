@@ -13,9 +13,9 @@ def config(rotation=0, buffer_size=0, options=0):
     return st7789.ST7789(spi0,
         240,
         240,
-        cs=       Pin(1, Pin.OUT),
-        dc=       Pin(5, Pin.OUT),
-        backlight=Pin(3, Pin.OUT),
+        cs=       Pin(5, Pin.OUT),
+        dc=       Pin(9, Pin.OUT),
+        backlight=Pin(4, Pin.OUT),
         rotation=rotation,
         options=options,
         buffer_size=buffer_size)

@@ -15,8 +15,7 @@ use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_time::{Instant, Duration, Timer};
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
-use embassy_rp_st7789::fonts;
-use embassy_rp_st7789::font::Font;
+use embassy_rp_st7789::{colors, font::Font, fonts};
 
 use heapless::String;
 
@@ -28,19 +27,7 @@ use embedded_graphics::framebuffer::{Framebuffer, buffer_size};
 use embedded_graphics::pixelcolor::Rgb565;
 use embassy_rp::clocks::RoscRng;
 
-pub mod colors 
-{   
-    pub const BLACK: u16 = 0x0000;
-    pub const BLUE: u16 = 0x001F;
-    pub const RED: u16 = 0xF800;
-    pub const GREEN: u16 = 0x07E0;
-    pub const CYAN: u16 = 0x07FF;
-    pub const MAGENTA: u16 = 0xF81F;
-    pub const YELLOW: u16 = 0xFFE0;
-    pub const WHITE: u16 = 0xFFFF;
-}
-
-
+ 
 
 bind_interrupts!(struct Irqs {
     DMA_IRQ_0 => embassy_rp::dma::InterruptHandler<DMA_CH0>;
@@ -103,22 +90,25 @@ struct SensData
 
 
 
-const MAX_SUB: usize = 2;
-const MAX_PUB: usize = 1;
-const MAX_CAP: usize = 4;
+const MAX_SUB: usize     = 2;
+const MAX_PUB: usize     = 1;
+const MAX_CAP: usize     = 4;
+const MAX_COMMAND: usize = 16;
+
+const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
 
 type SensorPubSubChannel = PubSubChannel<ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
 type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
 type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type CommandChannel      = Channel<ThreadModeRawMutex, Command, MAX_COMMAND>;
+type MyST7789Display<'a> = ST7789Display<'a, NoPin, Output<'a>, Output<'a> ,SPI0>;
 
-static COMMANDS:        Channel<ThreadModeRawMutex, Command, 64> = Channel::new();
+static COMMANDS:        CommandChannel = Channel::new();
 static PUBSUB_CHANNEL:  SensorPubSubChannel = SensorPubSubChannel::new();
-
-const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
 
 
 #[embassy_executor::task]
-async fn mode_toggle(mut button: Input<'static>, commands: &'static Channel<ThreadModeRawMutex, Command, 64>)
+async fn mode_toggle(mut button: Input<'static>, commands: &'static CommandChannel)
 {
     let first_mode  = DisplayMode::SensorText(State::OnEnter);
     let mut current = first_mode;
@@ -227,7 +217,7 @@ async fn get_latest_msg(subscriber: &mut SensorSubscriber) -> SensData
 }
 
 
-async fn handle_display_mode(cmd: Command, display: &mut ST7789Display<'_,NoPin,Output<'_>,Output<'_>,SPI0>) -> DisplayMode
+async fn handle_display_mode(cmd: Command, display: &mut MyST7789Display<'_>) -> DisplayMode
 {
     match cmd 
     {
@@ -245,7 +235,6 @@ async fn handle_display_mode(cmd: Command, display: &mut ST7789Display<'_,NoPin,
 }
 
 
-
 const DISPLAY_WIDTH:  usize = 240;
 const DISPLAY_HEIGHT: usize = 240;
 
@@ -253,75 +242,28 @@ const FB_WIDTH:  usize = 240;
 const FB_HEIGHT: usize = 240;
 
 
-#[embassy_executor::main]
-async fn main(spawner: Spawner) 
+
+#[embassy_executor::task]
+async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static CommandChannel) 
 {
-    let p = embassy_rp::init(Default::default());
-
-    let mut config   = spi::Config::default();
-    config.frequency = 62_000_000; 
-
-    let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
-    // let spi = Spi::new_txonly(p.SPI0, p.PIN_18, p.PIN_19, p.DMA_CH0, Irqs, config);
-
-    
-    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("assets/Ferris-240x240.gif")).unwrap();
-  
- 
-    let reset_pin = NoPin::new();
-    let dc_pin = Output::new(p.PIN_9, Level::High);
-    let cs_pin = Output::new(p.PIN_5, Level::High);
-    let bl_pin = Output::new(p.PIN_4, Level::High);
-    // let dc_pin = Output::new(p.PIN_20, Level::High);
-    // let cs_pin = Output::new(p.PIN_17, Level::High);
-    // let bl_pin = Output::new(p.PIN_22, Level::High);
-    
-    let button = Input::new(p.PIN_15, gpio::Pull::Up);
-    // let button = Input::new(p.PIN_6, gpio::Pull::Up);
-
-    let mut display = ST7789Display::new(
-        reset_pin,
-        dc_pin, cs_pin, 
-        bl_pin, spi, 
-        DISPLAY_WIDTH as u16, 
-        DISPLAY_HEIGHT as u16, 
-        Rotation::Landscape).await.unwrap();
-
-    display.set_backlight(true);
- 
-    display.fill(0x0000).await.unwrap();
-    display.set_rotation(Rotation::Landscape).await.unwrap();
 
 
-    let h = turtle_gif.height();
-    let w = turtle_gif.width();
-    let x = (DISPLAY_WIDTH as u16 - turtle_gif.width())   / 2;
-    let y = (DISPLAY_HEIGHT as u16 - turtle_gif.height()) / 2;
-    
+    // Setup gif data:
     let mut fb_gif: Framebuffer<Rgb565,_,BigEndian,FB_WIDTH,FB_HEIGHT,{buffer_size::<Rgb565>(FB_WIDTH,FB_HEIGHT)}> = Framebuffer::new();
- 
-    let publisher              = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
-    let mqtt_subscriber        = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
-    let mut display_subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create display subscriber");
+    let h = gif.height();
+    let w = gif.width();
+    let x = (DISPLAY_WIDTH as u16 - gif.width())   / 2;
+    let y = (DISPLAY_HEIGHT as u16 - gif.height()) / 2;
+    let make_frame_it = |_mode: DisplayMode| -> FrameIterator<'_,Rgb565> {gif.frames()};
 
-    spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
-    spawner.spawn(unwrap!(sensor_task(publisher)));
-    spawner.spawn(unwrap!(mqtt_task(mqtt_subscriber)));
+    
+    // Setup text data;
+    let font            = fonts::VGA2_BOLD_16X32;
+    let font_medium     = fonts::VGA1_16X16;
+    let font_small      = fonts::VGA1_8X16;
 
-
-    let mut current_mode = match COMMANDS.receive().await
-    {
-        Command::Next(mode) => mode,
-        _                   => DisplayMode::Gif(State::OnEnter),
-    };
-
-    let make_new_frame_it = |_mode: DisplayMode| -> FrameIterator<'_,Rgb565> {turtle_gif.frames()};
-
-    let mut frame_it = make_new_frame_it(current_mode);
-    let font         = fonts::VGA2_BOLD_16X32;
-    let font_small   = fonts::VGA1_16X16;
-    let get_text_y   = |n: u16| -> u16 {10 + n*(10 + font.get_height() as u16)};
-
+    let pixel_spacing_y = 10_u16;
+    let get_text_y      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + font.get_height() as u16)};
 
     let mut buff_probe: String<64> = String::new();
     let mut buff_ext: String<64>   = String::new();
@@ -329,15 +271,29 @@ async fn main(spawner: Spawner)
     let mut buff_core: String<64>  = String::new();
     let mut buff_uptime: String<64> = String::new();
 
-    let subscriber_ref = &mut display_subscriber;
+    // convinience references:
+    let subscriber_ref = &mut subscriber;
     let display_ref    = &mut display;
+
+
+    // wait for the first command!
+    let mut current_mode = match commands.receive().await
+    {
+        Command::Next(mode) => mode,
+        _                   => DisplayMode::Gif(State::OnEnter),
+    };
+
+    // Init gif iterator:
+    let mut frame_it = make_frame_it(current_mode);
+
+    
     loop 
     {   
         match current_mode
         {
             DisplayMode::Sleeping => 
             {
-                match COMMANDS.receive().await
+                match commands.receive().await // Wait for button press, which will send new state
                 {
                     Command::WakeUp(new_mode) => 
                     {
@@ -348,13 +304,14 @@ async fn main(spawner: Spawner)
                     _ => {}
                 }
             }
+
             DisplayMode::Gif(state) => 
             {
                 match state
                 {
                     State::OnEnter =>
                     {
-                        frame_it     = make_new_frame_it(current_mode); // start the gif animation by creating new iterator
+                        frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
                         current_mode = current_mode.play();
                     }
                     State::Play => 
@@ -364,15 +321,15 @@ async fn main(spawner: Spawner)
                             Some(frame) => 
                             {
                                 frame.draw(&mut fb_gif).expect("Could not draw on framebuffer");
-                                display_ref.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.unwrap();
+                                display_ref.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.expect("Could draw framebuffer on display");
 
-                                match select(Timer::after_millis(10), COMMANDS.receive()).await
+                                match select(Timer::after_millis(10), commands.receive()).await
                                 {
                                     Either::First(_)    => continue,
                                     Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
                                 }
                             }
-                            None => {frame_it = make_new_frame_it(current_mode)}
+                            None => {frame_it = make_frame_it(current_mode)}
                         }
                     }
                 }
@@ -384,12 +341,14 @@ async fn main(spawner: Spawner)
                 {
                     State::OnEnter =>
                     {
-                        display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                        display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                        display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
+
                         current_mode = current_mode.play();
                     }
                     State::Play => 
                     {
-                        match select(get_latest_msg(subscriber_ref), COMMANDS.receive()).await
+                        match select(get_latest_msg(subscriber_ref), commands.receive()).await
                         {
                             Either::First(sensor_data)  =>
                             {
@@ -418,18 +377,66 @@ async fn main(spawner: Spawner)
                         }
                     }
                 }
-
-
-
-                // match state
-                // if entering
-                // {
-                //     entering = false;
-                // }
-
-               
             }
         }
     }
 
+
+}
+
+
+
+
+#[embassy_executor::main]
+async fn main(spawner: Spawner) 
+{
+    let p = embassy_rp::init(Default::default());
+
+    let mut config   = spi::Config::default();
+    config.frequency = 62_000_000;//Hz 
+
+    let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
+ 
+    
+    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("assets/Ferris-240x240.gif")).unwrap();
+  
+ 
+    let reset_pin = NoPin::new();
+    let dc_pin = Output::new(p.PIN_9, Level::High);
+    let cs_pin = Output::new(p.PIN_5, Level::High);
+    let bl_pin = Output::new(p.PIN_4, Level::High);
+    // let dc_pin = Output::new(p.PIN_20, Level::High);
+    // let cs_pin = Output::new(p.PIN_17, Level::High);
+    // let bl_pin = Output::new(p.PIN_22, Level::High);
+    
+    let button = Input::new(p.PIN_15, gpio::Pull::Up);
+    // let button = Input::new(p.PIN_6, gpio::Pull::Up);
+
+    let mut display = ST7789Display::new(
+        reset_pin,
+        dc_pin, 
+        cs_pin, 
+        bl_pin,
+        spi, 
+        DISPLAY_WIDTH as u16, 
+        DISPLAY_HEIGHT as u16, 
+        Rotation::Landscape).await.unwrap();
+
+    display.set_backlight(true);
+    display.fill(colors::BLACK).await.unwrap();
+ 
+    let publisher          = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
+    let mqtt_subscriber    = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
+    let display_subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create display subscriber");
+
+    spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
+    spawner.spawn(unwrap!(sensor_task(publisher)));
+    spawner.spawn(unwrap!(mqtt_task(mqtt_subscriber)));
+    spawner.spawn(unwrap!(display_taks(display, turtle_gif, display_subscriber, &COMMANDS)));
+
+    loop 
+    {
+        Timer::after_secs(300).await;
+    }
+     
 }

@@ -109,7 +109,6 @@ impl SensorData
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
     DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI/PIO (for cortex to communicate with cyw43 chip)
-
     PIO1_IRQ_0 => InterruptHandler<PIO1>;         //PIO block 1 / State Machine 0 for OneWire
     ADC_IRQ_FIFO => adc::InterruptHandler;        //ADC for internal temperatur
     I2C0_IRQ => i2c::InterruptHandler<I2C0>;      // for the HTU21 external temp + humidity sensor
