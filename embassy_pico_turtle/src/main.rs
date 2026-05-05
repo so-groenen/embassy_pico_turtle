@@ -15,11 +15,11 @@ use core::fmt::Write;
 use defmt::{self, unwrap};
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
-use embassy_rp_st7789::font::Font;
+use embassy_rp_st7789::font::{Font, ROMFont};
 use embassy_rp_st7789::{colors, fonts};
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
-use embassy_sync::channel::{Channel,Sender};
-use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex, ThreadModeRawMutex};
+use embassy_sync::channel::{Channel};
+use embassy_sync::blocking_mutex::raw::{ThreadModeRawMutex};
 use embassy_sync::pubsub::{PubSubChannel, Publisher, Subscriber, WaitResult};
 use embedded_graphics::framebuffer::{Framebuffer, buffer_size};
 use embedded_graphics::image::ImageDrawable;
@@ -45,7 +45,7 @@ use cyw43_pio::{PioSpi, RM2_CLOCK_DIVIDER};
 use embassy_executor::Spawner;
 use embassy_futures::{select::Either};
 use embassy_net::{IpAddress, IpEndpoint, tcp::client::{TcpClient, TcpClientState, TcpConnection}};
-use embassy_net::{Config, StackResources};
+use embassy_net::{Config, DhcpConfig, StackResources};
 use embassy_rp::gpio::{Input, Level, Output};
 use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, I2C0, PIO0, PIO1, SPI0};
 use embassy_rp::pio::{InterruptHandler, Pio};
@@ -178,9 +178,6 @@ static PUBSUB_CHANNEL:  SensorPubSubChannel = SensorPubSubChannel::new();
 
 const PIO_STATEMACHINE: usize = 1;
 const SENSOR_ERRVAL: f32      = -1_f32;
-
-type MsgReciever     = Channel<CriticalSectionRawMutex, SensorData, 16>;
-type MsgSender       = Sender<'static, CriticalSectionRawMutex, SensorData, 16>;
 type MqttTcpConn<'a> = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 
@@ -312,7 +309,7 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, mut subscriber: SensorSu
 {
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
  
-    let tcp_client                  = TcpClient::new(stack, &client_state);
+    let tcp_client                 = TcpClient::new(stack, &client_state);
     let remote_endpoint:SocketAddr = IpEndpoint::new(HOST_IP,HOST_PORT).into();
 
  
@@ -529,6 +526,7 @@ const FB_HEIGHT: usize = 240;
 #[embassy_executor::task]
 async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static CommandChannel) 
 {
+    display.fill(colors::BLACK).await.expect("Could not fill display");
 
     // Setup gif data:
     let mut fb_gif: Framebuffer<Rgb565,_,BigEndian,FB_WIDTH,FB_HEIGHT,{buffer_size::<Rgb565>(FB_WIDTH,FB_HEIGHT)}> = Framebuffer::new();
@@ -654,6 +652,8 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                                 display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
                                 display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
                                 display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(4) + 2*font_small.get_height() as u16, "WiFi Status: TODO", &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            
                             },
                             Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
                         }
@@ -671,7 +671,11 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
 
 
 
-
+const BG_COLOR:      u16 = colors::BLACK;
+const STATUS_COLOR:  u16 = colors::CYAN;
+const OK_COLOR:  u16     = colors::GREEN;
+const ERR_COLOR:  u16    = colors::RED;
+const LOG_FONT: &ROMFont = &fonts::VGA2_8X16;
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) 
@@ -726,8 +730,12 @@ async fn main(spawner: Spawner)
         Rotation::Landscape).await.expect("Could not create Display instance");
 
     display.set_backlight(true);
-    display.fill(colors::CYAN).await.expect("Could not fill display");
-    display.draw_text(10, 10, "Initilizing Wifi",   &fonts::VGA2_8X8, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
+    display.fill(colors::BLACK).await.expect("Could not fill display");
+
+    let pixel_spacing_y = 5_u16;
+    let get_text_y      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
+
+    display.draw_text(10, get_text_y(0), "Initilizing Wifi...",  LOG_FONT, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
 
 
 // cyw43 WIFI Set up, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
@@ -764,10 +772,12 @@ async fn main(spawner: Spawner)
 
 
     Timer::after_millis(500).await;
-    let config = Config::dhcpv4(Default::default());
 
-    // Generate random seed
-    let seed = rng.next_u64();
+    
+    let mut config            = DhcpConfig::default();
+    config.max_lease_duration = Some(Duration::from_secs(60*60*24)); //Ensure we stay connected! Otherwise we need to reconnect, which we need to handle more cleanly.
+    let config = Config::dhcpv4(config);
+    let seed   = rng.next_u64();
  
     // Init network stack
     static RESOURCES: StaticCell<StackResources<5>> = StaticCell::new();
@@ -777,8 +787,8 @@ async fn main(spawner: Spawner)
     spawner.spawn(unwrap!(net_task(runner)));
     let wifi_config = WifiConfig::new();
 
-    display.draw_text(10, 100, "Try Joining        ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
-    defmt::info!("Try joining:");
+    display.draw_text(10, get_text_y(1), "Try Joining WiFi...", LOG_FONT, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+    // let display_ref = &mut display;
     loop
     {
         let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
@@ -795,6 +805,8 @@ async fn main(spawner: Spawner)
                     Ok(_) => break, 
                     Err(e) => 
                     {
+                        display.draw_text(10, get_text_y(2), "Join failed!",   LOG_FONT, ERR_COLOR, BG_COLOR).await.expect("Could not draw text");
+                        display.draw_text(10, get_text_y(3), "Trying again in 1s",  LOG_FONT, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
                         defmt::error!("join failed: {:?}", e);
                         defmt::warn!("Try again after 1s");
                         control.leave().await;
@@ -809,30 +821,72 @@ async fn main(spawner: Spawner)
             } 
         }
     }
+    display.draw_text(10, get_text_y(2), "Join success!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
+    display.draw_text(10, get_text_y(3), "                    ",  LOG_FONT, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+
 
     defmt::info!("JOIN SUCCESS");
     defmt::info!("waiting for link...");
     stack.wait_link_up().await;
-    display.draw_text(10, 100, "Wait for the network device to obtain a link signal.       ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
 
     defmt::info!("Waiting for DHCP...");
+
+    display.draw_text(10, get_text_y(4), "Waiting for IP from DHCP...", LOG_FONT, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
     stack.wait_config_up().await;
     defmt::info!("Stack is up!");
-    display.fill(colors::CYAN).await.expect("Could not fill display");
-    display.draw_text(10, 100, "Stack is up.       ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
+    display.draw_text(10, get_text_y(5), "IP: OK!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
+    Timer::after_secs(3).await;
+
 
     let publisher          = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
     let mqtt_subscriber    = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
     let display_subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create display subscriber");
 
     spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
-    spawner.spawn(unwrap!(mqtt_tasks(stack,mqtt_subscriber)));
+    spawner.spawn(unwrap!(mqtt_tasks(stack, mqtt_subscriber)));
     spawner.spawn(unwrap!(sensor_task(publisher, htu21, onewire, core_temp_sensor)));
     spawner.spawn(unwrap!(display_taks(display, turtle_gif, display_subscriber, &COMMANDS)));
 
 
     loop
     {
+        if !stack.is_link_up()
+        {
+            defmt::error!("IP LINK NOT UP!!");
+
+            loop
+            {
+                let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
+                join_options.auth    = cyw43::JoinAuth::Wpa2;
+
+                let join_future = control.join(wifi_config.ssid, join_options);
+
+                match embassy_futures::select::select(join_future, Timer::after_secs(5)).await
+                {
+                    Either::First(wifi) => 
+                    {
+                        match wifi 
+                        {
+                            Ok(_) => break, 
+                            Err(e) => 
+                            {
+                                defmt::error!("REJOIN failed: {:?}", e);
+                                defmt::warn!("Try again after 1s");
+                                control.leave().await;
+                                Timer::after_secs(1).await;
+                            }
+                        }
+                    }
+                    Either::Second(_) => 
+                    {
+                        control.leave().await;
+                        defmt::warn!("Wifi time out! try again ...");
+                    } 
+                }
+            }
+
+
+        }
         control.gpio_set(0, true).await;
         Timer::after_secs(1).await;
         control.gpio_set(0, false).await;
