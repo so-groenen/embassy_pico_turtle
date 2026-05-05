@@ -8,12 +8,23 @@ mod htu21d;
 mod adc_core_temp_sensor;
 
 use core::net::SocketAddr;
-use embassy_rp::i2c;
-
+use embassy_futures::select::{self, select};
+use embassy_rp::spi::Spi;
+use embassy_rp::{gpio, i2c, spi};
+use core::fmt::Write;
+use defmt::{self, unwrap};
 use embassy_pico_turtle::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
+use embassy_rp_st7789::font::Font;
+use embassy_rp_st7789::{colors, fonts};
+use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
 use embassy_sync::channel::{Channel,Sender};
-use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex};
+use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex, ThreadModeRawMutex};
+use embassy_sync::pubsub::{PubSubChannel, Publisher, Subscriber, WaitResult};
+use embedded_graphics::framebuffer::{Framebuffer, buffer_size};
+use embedded_graphics::image::ImageDrawable;
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::pixelcolor::raw::BigEndian;
 use heapless::{String, format};
 use rust_mqtt::client::MqttError;
 use rust_mqtt::types::ReasonCode;
@@ -29,27 +40,23 @@ use rust_mqtt::{
     config::{SessionExpiryInterval},
     types::{MqttBinary, MqttString, TopicName},
 };
-
- 
 use cyw43::{JoinOptions, aligned_bytes};
 use cyw43_pio::{PioSpi, RM2_CLOCK_DIVIDER};
-use defmt::*;
 use embassy_executor::Spawner;
 use embassy_futures::{select::Either};
 use embassy_net::{IpAddress, IpEndpoint, tcp::client::{TcpClient, TcpClientState, TcpConnection}};
 use embassy_net::{Config, StackResources};
-use embassy_rp::gpio::{Level, Output};
-use embassy_rp::peripherals::{DMA_CH0, I2C0, PIO0, PIO1};
+use embassy_rp::gpio::{Input, Level, Output};
+use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, I2C0, PIO0, PIO1, SPI0};
 use embassy_rp::pio::{InterruptHandler, Pio};
 use embassy_rp::{adc, bind_interrupts, dma};
 use embassy_time::{Duration, Instant, Timer};
 use serde::{Deserialize, Serialize};
-// use serde_json_core::heapless::Vec;
 use static_cell::StaticCell;
 use embedded_nal_async::{TcpConnect};
 
-
 use embassy_rp::clocks::RoscRng;
+use tinygif::{FrameIterator, Gif};
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
@@ -59,7 +66,7 @@ use embassy_net::Ipv4Address;
  
  
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, defmt::Format)]
 struct SensorData
 {
     uptime:  String<32>,
@@ -68,7 +75,74 @@ struct SensorData
     ext_temp: f32,
     humidity: f32,
 }
+impl SensorData
+{
+    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32, ext_temp: f32, humidity: f32)  -> Self
+    {
 
+        let uptime    = uptime.as_secs();
+        let sec       = uptime % 60 ;
+        let total_min = uptime.div_floor(60);
+        let hour      = total_min.div_floor(60);
+        let min       = total_min % 60;
+
+        let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
+
+        Self { uptime, onewire: onewire_temp, core: core_temp, ext_temp, humidity}
+    }
+}
+
+
+
+
+
+#[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
+enum State
+{
+    OnEnter,
+    Play,
+}
+
+#[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
+enum DisplayMode
+{
+    Gif(State),
+    SensorText(State),
+    Sleeping,
+}
+
+impl DisplayMode {
+    fn next_active(self) -> Self 
+    {
+        match self
+        {
+            DisplayMode::Gif(x)        => DisplayMode::SensorText(x),   
+            DisplayMode::SensorText(x) => DisplayMode::Gif(x),
+            DisplayMode::Sleeping      => DisplayMode::Sleeping // !!!!
+        }
+    }
+    fn play(self) -> Self 
+    {
+        match self
+        {
+            DisplayMode::Gif(_)        =>  DisplayMode::Gif(State::Play),
+            DisplayMode::SensorText(_) =>  DisplayMode::SensorText(State::Play),
+            DisplayMode::Sleeping      =>  DisplayMode::Sleeping, // !!!!
+        }
+    }
+    
+}
+
+ 
+enum Command
+{
+    Next(DisplayMode),
+    Sleep,
+    WakeUp(DisplayMode)
+}  
+
+
+// MQTT
 
 const TOPIC_SENSORS: &str = "api/sensors";
 const TOPIC_QUERIES: &str = "api/queries";
@@ -80,36 +154,58 @@ const BUFFER_TX: usize  = 512;
 const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
 const HOST_PORT: u16     = 1883;
 
+// CHANNELS
+
+const MAX_SUB: usize     = 2;
+const MAX_PUB: usize     = 1;
+const MAX_CAP: usize     = 4;
+const MAX_COMMAND: usize = 16;
+
+const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
+
+type SensorPubSubChannel = PubSubChannel<ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
+type CommandChannel      = Channel<ThreadModeRawMutex, Command, MAX_COMMAND>;
+type MyST7789Display<'a> = ST7789Display<'a, NoPin, Output<'a>, Output<'a> ,SPI0>;
+
+static COMMANDS:        CommandChannel      = Channel::new();
+static PUBSUB_CHANNEL:  SensorPubSubChannel = SensorPubSubChannel::new();
+
+
+//////
+
 
 const PIO_STATEMACHINE: usize = 1;
 const SENSOR_ERRVAL: f32      = -1_f32;
 
-type MsgReciever = Channel<CriticalSectionRawMutex, SensorData, 16>;
-type MsgSender   = Sender<'static, CriticalSectionRawMutex, SensorData, 16>;
-type MqttTcpConn<'a>   = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
+type MsgReciever     = Channel<CriticalSectionRawMutex, SensorData, 16>;
+type MsgSender       = Sender<'static, CriticalSectionRawMutex, SensorData, 16>;
+type MqttTcpConn<'a> = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
-impl SensorData
+
+
+async fn get_latest_msg(subscriber: &mut SensorSubscriber) -> SensorData
 {
-    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32, ext_temp: f32, humidity: f32)  -> Self
+    let mut msg = subscriber.next_message_pure().await;
+    while let Some(newer_msg) = subscriber.try_next_message() 
     {
-
-        let uptime   = uptime.as_secs();
-        let sec      = uptime.rem_euclid(60);
-        let min      = uptime.div_floor(60);
-        let hour     = min.div_floor(60);
-
-        let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
-
-        Self { uptime, onewire: onewire_temp, core: core_temp, ext_temp, humidity}
+        msg = match newer_msg 
+        {
+            WaitResult::Message(m) => m,
+            WaitResult::Lagged(_)  => msg, // Keep the last valid msg if lagged
+        };
     }
+    msg
 }
 
 
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
-    DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>; //DMA interrupts for SPI/PIO (for cortex to communicate with cyw43 chip)
     PIO1_IRQ_0 => InterruptHandler<PIO1>;         //PIO block 1 / State Machine 0 for OneWire
+    DMA_IRQ_0  => dma::InterruptHandler<DMA_CH0>, // DMA interrupts for SPI/PIO (for cortex to communicate with cyw43 chip)
+                  dma::InterruptHandler<DMA_CH1>; // DMA interrupts for LCD Display
     ADC_IRQ_FIFO => adc::InterruptHandler;        //ADC for internal temperatur
     I2C0_IRQ => i2c::InterruptHandler<I2C0>;      // for the HTU21 external temp + humidity sensor
 });
@@ -141,23 +237,23 @@ impl Precision for f32
     }
 }
 
-
+////// SENSOR TASK //////
 
 #[embassy_executor::task]
-async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
+async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
 {
 
     let start = Instant::now();
 
     if let Err(e) = htu21.init().await
     {
-        error!("Could not init htu21 sensor: {:?}", e);
+        defmt::error!("Could not init htu21 sensor: {:?}", e);
         return;
     }
 
     if let Err(e) = onewire.scan().await
     {
-        error!("Probe disconnected: {:?}", e);
+        defmt::error!("Probe disconnected: {:?}", e);
         return;
     }
     
@@ -165,32 +261,32 @@ async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut on
     {   
         let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
         {
-            warn!("Probe (One wire)  temperature error: {:?}",e);
+            defmt::warn!("Probe (One wire)  temperature error: {:?}",e);
             SENSOR_ERRVAL
         });
         let core_temp    = core_temp_sensor.read_async_temp().await.unwrap_or_else(|e|
         {
-            warn!("Core (ADC): temperature error: {:?}",e);
+            defmt::warn!("Core (ADC): temperature error: {:?}",e);
             SENSOR_ERRVAL
 
         });
         let ext_temp     = htu21.read_async_temp().await.unwrap_or_else(|e|
         {
-            warn!("External (I2C) temperature error: {:?}",e);
+            defmt::warn!("External (I2C) temperature error: {:?}",e);
             SENSOR_ERRVAL
 
         });
  
         let humidity     = htu21.read_async_humidity().await.unwrap_or_else(|e|
         {
-            warn!("humidity: {:?}",e);
+            defmt::warn!("humidity: {:?}",e);
             SENSOR_ERRVAL
         });
 
-        info!("One Wire temperature: {}°C", onewire_temp);
-        info!("Core temperature: {}°C", core_temp);
-        info!("Ext temperature: {}°C", ext_temp);
-        info!("Relative humidity {}%", humidity);
+        defmt::info!("One Wire temperature: {}°C", onewire_temp);
+        defmt::info!("Core temperature: {}°C", core_temp);
+        defmt::info!("Ext temperature: {}°C", ext_temp);
+        defmt::info!("Relative humidity {}%", humidity);
 
         let uptime       = Instant::now();
         let uptime       = uptime.duration_since(start);
@@ -200,7 +296,8 @@ async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut on
             core_temp.round_with(2),
             ext_temp.round_with(2),
             humidity.round_with(2));
-        sender.send(sensor_data).await;
+        // sender.send(sensor_data).await;
+        publisher.publish_immediate(sensor_data);
 
         Timer::after_secs(3).await;
     }
@@ -211,7 +308,7 @@ async fn sensor_task(sender: MsgSender, mut htu21: Htu21d<'static, I2C0>, mut on
 
 // Async Message I/O for MQTT protocol over TCP network
 #[embassy_executor::task]
-async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever)
+async fn mqtt_tasks(stack: embassy_net::Stack<'static>, mut subscriber: SensorSubscriber)
 {
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
  
@@ -222,15 +319,16 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
     static SENSOR_DATA_BUFF: StaticCell<[u8;128]> = StaticCell::new();
     let sensor_buffer = SENSOR_DATA_BUFF.init([0_u8;128]);
     
+    let subscriber = &mut subscriber;
     loop
     {
         let mut client_buffer =  [0; 1024];
         let mut client_buffer =  BumpBuffer::new(&mut client_buffer); // Bumpbuffer does NOT own the buffer, hence we need to create a new one after each loop iteration.
-        info!("stack is up: {}", stack.is_link_up());
-        if let Err(e) = mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, rx, &mut client_buffer).await
+        defmt::info!("stack is up: {}", stack.is_link_up());
+        if let Err(e) = mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, subscriber, &mut client_buffer).await
         {
-            error!("Mqtt connection fail: {:?}", e);
-            warn!("Reconnecting in 5s");
+            defmt::error!("Mqtt connection fail: {:?}", e);
+            defmt::warn!("Reconnecting in 5s");
             Timer::after_secs(5).await;
         }
     }
@@ -240,7 +338,7 @@ async fn mqtt_tasks(stack: embassy_net::Stack<'static>, rx: &'static MsgReciever
 async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER_RX,BUFFER_TX>, 
                                     remote_endpoint: &SocketAddr,
                                     sensor_buffer: &'a mut [u8],
-                                    rx: &'static MsgReciever,
+                                    subscriber: &mut SensorSubscriber,
                                     client_buffer: &'a mut BumpBuffer<'a>) -> Result<(), MqttError<'a>>
 {
     let connection = match tcp_client.connect(*remote_endpoint).await
@@ -248,7 +346,7 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
         Ok(connection) => connection, 
         Err(e)         => 
         {
-            error!("COULD NOT CONNECT: {:?}", e);
+            defmt::error!("COULD NOT CONNECT: {:?}", e);
             return Err(MqttError::Disconnect {
                 reason: ReasonCode::AdministrativeAction,
                 reason_string: Some(MqttString::from_str("Tcp Connection error").unwrap()),
@@ -256,11 +354,11 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
             }
     };
 
-    rx.clear(); // clear reception buffer
+    subscriber.clear(); // clear reception buffer
 
         
     let mut client = Client::<MqttTcpConn,BumpBuffer, 1, 1, 1, 16>::new(client_buffer);
-    info!("Connected to host!");
+    defmt::info!("Connected to host!");
 
     let connect_options = ConnectOptions::new()
         .clean_start()
@@ -286,23 +384,23 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
     {
         Ok(Event::Suback(_)) =>
         {
-            info!("Subscribed with reason code");
+            defmt::info!("Subscribed with reason code");
         }
         Ok(e) => 
         {
-            error!("Expected Suback but received event: {:?}",e);
+            defmt::error!("Expected Suback but received event: {:?}",e);
             // return Err(e);
         }
         Err(e) =>
         {
-            error!("Failed to receive Suback: {:?}", e);
+            defmt::error!("Failed to receive Suback: {:?}", e);
             return Err(e);
         }
     }
 
     loop
     {
-        match embassy_futures::select::select(client.poll(), rx.receive()).await
+        match embassy_futures::select::select(client.poll(), subscriber.next_message_pure()).await
         {
             Either::First(mqtt_res) => 
             {
@@ -310,19 +408,19 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
                 {
                     Ok(Event::Publish(payload)) => //The server sent a PUBLISH packet.
                     {
-                        info!("Publish received");
+                        defmt::info!("Publish received");
                         let message = str::from_utf8(&payload.message).expect("COuld not convert");
-                        info!("Got: {}", message);
+                        defmt::info!("Got: {}", message);
                         // break;
                     }
-                    Ok(e)  => info!("Other event: {:?}", e),
+                    Ok(e)  => defmt::info!("Other event: {:?}", e),
                     Err(MqttError::RecoveryRequired) => 
                     {
                         return Err(MqttError::RecoveryRequired);
                     }
                     Err(e) => 
                     {
-                        warn!("mqtt error: {:?}", e);
+                        defmt::warn!("mqtt error: {:?}", e);
                     }
                 }
             }
@@ -331,7 +429,7 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
                 let len = match serde_json_core::to_slice(&msg_to_publish, sensor_buffer)
                 {
                     Ok(len) => len,
-                    Err(_) => {warn!("Could not parse json data"); continue;}
+                    Err(_) => {defmt::warn!("Could not parse json data"); continue;}
                 };
                 let serialized = Bytes::from(&sensor_buffer[..len]);
                 match client.publish(&pub_options, serialized).await
@@ -340,15 +438,15 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
                     {
                         if id.is_none()
                         {
-                            error!("PACKED ID IS NONE");
+                            defmt::error!("PACKED ID IS NONE");
                         }
                         let id = id.unwrap();
                         let u = id.get();
-                        info!("Published message with packet identifier {}", u);
+                        defmt::info!("Published message with packet identifier {}", u);
                     }
                     Err(e) => 
                     {
-                        warn!("Failed to send Publish: {:?}", e);
+                        defmt::warn!("Failed to send Publish: {:?}", e);
                     }
                 };
             }       
@@ -357,35 +455,294 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
     // Ok(())
 }
 
+//////// BUTTON TOGGLE TAKS FOR DISPLAY TASK /////
+
+#[embassy_executor::task]
+async fn mode_toggle(mut button: Input<'static>, commands: &'static CommandChannel)
+{
+    let first_mode  = DisplayMode::SensorText(State::OnEnter);
+    let mut current = first_mode;
+    commands.send(Command::Next(current)).await;
+
+    loop
+    {
+        // Break the loop only when sleep mode
+        loop
+        {
+            match select::select(Timer::after(DISPLAY_SLEEP_TIME), button.wait_for_falling_edge()).await
+            {
+                Either::First(_)  => 
+                {
+                    defmt::info!("Got to sleep");
+                    commands.send(Command::Sleep).await;
+                    break;
+                }
+                Either::Second(_) =>
+                {
+                    defmt::info!("Go Next");
+                    current = current.next_active();
+                    commands.send(Command::Next(current)).await;
+                    Timer::after_millis(250).await;
+                }
+            }
+        }
+
+        // Wait for Wake Up push!!!
+        button.wait_for_falling_edge().await;
+        defmt::info!("Wake up!");
+        commands.send(Command::WakeUp(first_mode)).await;
+        Timer::after_millis(100).await;
+
+    }
+}   
+
+
+
+///////// DISPLAY TASK ///////
+
+
+async fn handle_display_mode(cmd: Command, display: &mut MyST7789Display<'_>) -> DisplayMode
+{
+    match cmd 
+    {
+        Command::Sleep => 
+        {
+            display.set_sleep_mode(true).await.expect("Could not go to sleep");
+            DisplayMode::Sleeping
+        }
+        Command::Next(mode) | Command::WakeUp(mode) => 
+        {
+            display.fill(0x0000).await.expect("Could not fill");
+            mode 
+        },
+    }
+}
+
+const DISPLAY_WIDTH:  usize = 240;
+const DISPLAY_HEIGHT: usize = 240;
+
+const FB_WIDTH:  usize = 240;
+const FB_HEIGHT: usize = 240;
+
+
+
+#[embassy_executor::task]
+async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static CommandChannel) 
+{
+
+    // Setup gif data:
+    let mut fb_gif: Framebuffer<Rgb565,_,BigEndian,FB_WIDTH,FB_HEIGHT,{buffer_size::<Rgb565>(FB_WIDTH,FB_HEIGHT)}> = Framebuffer::new();
+    let h = gif.height();
+    let w = gif.width();
+    let x = (DISPLAY_WIDTH as u16 - gif.width())   / 2;
+    let y = (DISPLAY_HEIGHT as u16 - gif.height()) / 2;
+    let make_frame_it = |_mode: DisplayMode| -> FrameIterator<'_,Rgb565> {gif.frames()};
+
+    
+    // Setup text data;
+    let font            = fonts::VGA2_BOLD_16X32;
+    let font_medium     = fonts::VGA1_16X16;
+    let font_small      = fonts::VGA1_8X16;
+
+    let pixel_spacing_y = 10_u16;
+    let get_text_y      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + font.get_height() as u16)};
+
+    let mut buff_probe: String<64> = String::new();
+    let mut buff_ext: String<64>   = String::new();
+    let mut buff_hmdty: String<64> = String::new();
+    let mut buff_core: String<64>  = String::new();
+    let mut buff_uptime: String<64> = String::new();
+
+    // convinience references:
+    let subscriber_ref = &mut subscriber;
+    let display_ref    = &mut display;
+
+
+    // wait for the first command!
+    let mut current_mode = match commands.receive().await
+    {
+        Command::Next(mode) => mode,
+        _                   => DisplayMode::Gif(State::OnEnter),
+    };
+
+    // Init gif iterator:
+    let mut frame_it = make_frame_it(current_mode);
+
+    
+    loop 
+    {   
+        match current_mode
+        {
+            DisplayMode::Sleeping => 
+            {
+                match commands.receive().await // Wait for button press, which will send new state
+                {
+                    Command::WakeUp(new_mode) => 
+                    {
+                        current_mode = new_mode;
+                        display_ref.fill(colors::BLACK).await.expect("Could not fill display");
+                        display_ref.set_sleep_mode(false).await.expect("Could not wake up");
+                    }
+                    _ => {}
+                }
+            }
+
+            DisplayMode::Gif(state) => 
+            {
+                match state
+                {
+                    State::OnEnter =>
+                    {
+                        frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
+                        current_mode = current_mode.play();
+                    }
+                    State::Play => 
+                    {
+                        match frame_it.next()
+                        {
+                            Some(frame) => 
+                            {
+                                frame.draw(&mut fb_gif).expect("Could not draw on framebuffer");
+                                display_ref.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.expect("Could draw framebuffer on display");
+
+                                match select(Timer::after_millis(10), commands.receive()).await
+                                {
+                                    Either::First(_)    => continue,
+                                    Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
+                                }
+                            }
+                            None => {frame_it = make_frame_it(current_mode)}
+                        }
+                    }
+                }
+            }
+
+            DisplayMode::SensorText(state) => 
+            {
+                match state
+                {
+                    State::OnEnter =>
+                    {
+                        display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                        display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
+
+                        current_mode = current_mode.play();
+                    }
+                    State::Play => 
+                    {
+                        match select::select(get_latest_msg(subscriber_ref), commands.receive()).await
+                        {
+                            Either::First(sensor_data)  =>
+                            {
+                                defmt::info!("Display got {:?}", sensor_data);
+
+                                buff_probe.clear();
+                                buff_ext.clear();
+                                buff_hmdty.clear();
+                                buff_core.clear();
+                                buff_uptime.clear();
+
+                                write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
+                                write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
+                                write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
+                                write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
+                                write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
+
+                                // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                                display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            },
+                            Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+}
+
+
+
+
+
+
+
+
 #[embassy_executor::main]
 async fn main(spawner: Spawner) 
 {
     let p       = embassy_rp::init(Default::default());
-    let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");
-    let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");
-    let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin");
+    let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");      // cyw 43 wifi driver firmware
+    let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");  // Country Locale Matrix: 
+    let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin"); // cyw43 Non-Volatile RAM config: RF settings etc
     let mut rng = RoscRng;
 
+// Load data
+    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../assets/Ferris-240x240.gif")).unwrap();
 
+// Sensors:
+
+    // On-chip ADC:
+    let adc              = Adc::new(p.ADC, Irqs, Default::default());
+    let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
+
+    // I2C Humidity & Temp sensor (HTU21D-F):
+    let sda   = p.PIN_16;
+    let scl   = p.PIN_17;
+    let i2c   = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c::Config::default());
+    let htu21 = Htu21d::new(i2c);
+
+    // OneWire in parasite mode (drawing from data & using capacitor), using PIO State Machine 
+    let mut pio1 = Pio::new(p.PIO1, Irqs);
+    let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
+
+// SPI LCD-TFT Display:
+
+    let mut config   = spi::Config::default();
+    config.frequency = 30_000_000;//Hz 
+    config.polarity  = spi::Polarity::IdleHigh;
+    config.phase     = spi::Phase::CaptureOnSecondTransition;
     
-    let sda = p.PIN_16;
-    let scl = p.PIN_17;
- 
+    let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
+  
+    let reset_pin = NoPin::new();
+    let dc_pin    = Output::new(p.PIN_9, Level::High);
+    let cs_pin    = Output::new(p.PIN_5, Level::High);
+    let bl_pin    = Output::new(p.PIN_4, Level::High);
+
+    let mut display = ST7789Display::new(
+        reset_pin,
+        dc_pin, 
+        cs_pin, 
+        bl_pin,
+        spi, 
+        DISPLAY_WIDTH as u16, 
+        DISPLAY_HEIGHT as u16, 
+        Rotation::Landscape).await.expect("Could not create Display instance");
+
+    display.set_backlight(true);
+    display.fill(colors::CYAN).await.expect("Could not fill display");
+    display.draw_text(10, 10, "Initilizing Wifi",   &fonts::VGA2_8X8, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
+
+
+// cyw43 WIFI Set up, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
+
     let pwr     = Output::new(p.PIN_23, Level::Low);
     let cs      = Output::new(p.PIN_25, Level::High);
-    let adc     = Adc::new(p.ADC, Irqs, Default::default());
-    let i2c     = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c::Config::default());
     let mut pio0 =  Pio::new(p.PIO0, Irqs);
-    let mut pio1 =  Pio::new(p.PIO1, Irqs);
+    let button   = Input::new(p.PIN_15, gpio::Pull::Up);
 
-
-    let spi     = PioSpi::new(
+    let piospi     = PioSpi::new(
         &mut pio0.common,
         pio0.sm0,
         // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
         // See: https://github.com/embassy-rs/embassy/issues/3960.
         RM2_CLOCK_DIVIDER,
-        // FixedU32::from_bits(0x0500),
         pio0.irq0,
         cs,
         p.PIN_24,
@@ -393,10 +750,10 @@ async fn main(spawner: Spawner)
         dma::Channel::new(p.DMA_CH0, Irqs),
     );
 
-    
+    // Set up Wifi Driver
     static STATE: StaticCell<cyw43::State> = StaticCell::new();
     let state = STATE.init(cyw43::State::new());
-    let (net_device, mut control, runner) = cyw43::new(state, pwr, spi, fw, nvram).await;
+    let (net_device, mut control, runner) = cyw43::new(state, pwr, piospi, fw, nvram).await;
 
     spawner.spawn(unwrap!(cyw43_task(runner)));
 
@@ -408,12 +765,6 @@ async fn main(spawner: Spawner)
 
     Timer::after_millis(500).await;
     let config = Config::dhcpv4(Default::default());
-    // Use static IP configuration instead of DHCP
-    // let config = embassy_net::Config::ipv4_static(embassy_net::StaticConfigV4 {
-    //    address: Ipv4Cidr::new(Ipv4Address::new(192, 168, 69, 2), 24),
-    //    dns_servers: Vec::new(),
-    //    gateway: Some(Ipv4Address::new(192, 168, 69, 1)),
-    // });
 
     // Generate random seed
     let seed = rng.next_u64();
@@ -422,12 +773,12 @@ async fn main(spawner: Spawner)
     static RESOURCES: StaticCell<StackResources<5>> = StaticCell::new();
     let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
 
-    info!("Spawning net task");
+    defmt::info!("Spawning net task");
     spawner.spawn(unwrap!(net_task(runner)));
     let wifi_config = WifiConfig::new();
 
-
-    info!("Try joining:");
+    display.draw_text(10, 100, "Try Joining        ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
+    defmt::info!("Try joining:");
     loop
     {
         let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
@@ -444,8 +795,8 @@ async fn main(spawner: Spawner)
                     Ok(_) => break, 
                     Err(e) => 
                     {
-                        error!("join failed: {:?}", e);
-                        warn!("Try again after 1s");
+                        defmt::error!("join failed: {:?}", e);
+                        defmt::warn!("Try again after 1s");
                         control.leave().await;
                         Timer::after_secs(1).await;
                     }
@@ -454,34 +805,31 @@ async fn main(spawner: Spawner)
             Either::Second(_) => 
             {
                 control.leave().await;
-                warn!("Wifi time out! try again ...");
+                defmt::warn!("Wifi time out! try again ...");
             } 
         }
-
-       
     }
-    info!("JOIN SUCCESS");
- 
 
-    info!("waiting for link...");
+    defmt::info!("JOIN SUCCESS");
+    defmt::info!("waiting for link...");
     stack.wait_link_up().await;
-    
-    info!("Waiting for DHCP...");
+    display.draw_text(10, 100, "Wait for the network device to obtain a link signal.       ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
+
+    defmt::info!("Waiting for DHCP...");
     stack.wait_config_up().await;
+    defmt::info!("Stack is up!");
+    display.fill(colors::CYAN).await.expect("Could not fill display");
+    display.draw_text(10, 100, "Stack is up.       ",   &fonts::VGA2_BOLD_16X32, colors::MAGENTA, colors::CYAN).await.expect("Could not draw text");
 
- 
-    info!("Stack is up!");
+    let publisher          = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
+    let mqtt_subscriber    = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
+    let display_subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create display subscriber");
 
- //  
-        // Sensors:
-    let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
-    let onewire          = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
-    let htu21            = Htu21d::new(i2c);
+    spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
+    spawner.spawn(unwrap!(mqtt_tasks(stack,mqtt_subscriber)));
+    spawner.spawn(unwrap!(sensor_task(publisher, htu21, onewire, core_temp_sensor)));
+    spawner.spawn(unwrap!(display_taks(display, turtle_gif, display_subscriber, &COMMANDS)));
 
-    static CHANNEL: MsgReciever = Channel::new();
- 
-    spawner.spawn(unwrap!(mqtt_tasks(stack, &CHANNEL)));
-    spawner.spawn(unwrap!(sensor_task(CHANNEL.sender(), htu21, onewire, core_temp_sensor)));
 
     loop
     {

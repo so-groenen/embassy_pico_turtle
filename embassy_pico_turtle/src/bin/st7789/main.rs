@@ -393,25 +393,24 @@ async fn main(spawner: Spawner)
     let p = embassy_rp::init(Default::default());
 
     let mut config   = spi::Config::default();
-    config.frequency = 62_000_000;//Hz 
+    config.frequency = 30_000_000;//Hz 
+    config.polarity  = spi::Polarity::IdleHigh;
+    config.phase     = spi::Phase::CaptureOnSecondTransition;
+    
 
     let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
  
     
-    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("assets/Ferris-240x240.gif")).unwrap();
+    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../../../assets/Ferris-240x240.gif")).unwrap();
   
  
     let reset_pin = NoPin::new();
     let dc_pin = Output::new(p.PIN_9, Level::High);
     let cs_pin = Output::new(p.PIN_5, Level::High);
     let bl_pin = Output::new(p.PIN_4, Level::High);
-    // let dc_pin = Output::new(p.PIN_20, Level::High);
-    // let cs_pin = Output::new(p.PIN_17, Level::High);
-    // let bl_pin = Output::new(p.PIN_22, Level::High);
     
     let button = Input::new(p.PIN_15, gpio::Pull::Up);
-    // let button = Input::new(p.PIN_6, gpio::Pull::Up);
-
+ 
     let mut display = ST7789Display::new(
         reset_pin,
         dc_pin, 
@@ -434,6 +433,7 @@ async fn main(spawner: Spawner)
     spawner.spawn(unwrap!(mqtt_task(mqtt_subscriber)));
     spawner.spawn(unwrap!(display_taks(display, turtle_gif, display_subscriber, &COMMANDS)));
 
+    
     loop 
     {
         Timer::after_secs(300).await;
