@@ -196,6 +196,22 @@ async fn get_latest_msg(subscriber: &mut SensorSubscriber) -> SensorData
     msg
 }
 
+// Does not block
+fn try_get_latest_msg(subscriber: &mut SensorSubscriber) -> Option<SensorData>
+{
+    let mut msg: Option<SensorData> = subscriber.try_next_message_pure();
+    while let Some(newer_msg) = subscriber.try_next_message() 
+    {
+        msg = match newer_msg 
+        {
+            WaitResult::Message(m) => Some(m),
+            WaitResult::Lagged(_)  => msg, 
+        };
+    }
+    msg
+}
+
+
 
 
 bind_interrupts!(struct Irqs {
@@ -566,7 +582,8 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
     // Init gif iterator:
     let mut frame_it = make_frame_it(current_mode);
 
-    
+    let mut latest_sensor_data: Option<SensorData> = None; 
+
     loop 
     {   
         match current_mode
@@ -593,6 +610,7 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                     {
                         frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
                         current_mode = current_mode.play();
+
                     }
                     State::Play => 
                     {
@@ -622,38 +640,50 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                     State::OnEnter =>
                     {
                         display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                        display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
-
                         current_mode = current_mode.play();
+
+                        if let Some(data) = try_get_latest_msg(subscriber_ref)
+                        {
+                            latest_sensor_data = Some(data)
+                        }
+                        if latest_sensor_data.is_none()
+                        {
+                            display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
+                        }
                     }
                     State::Play => 
                     {
+                        if let Some(sensor_data) = &latest_sensor_data
+                        {
+                            buff_probe.clear();
+                            buff_ext.clear();
+                            buff_hmdty.clear();
+                            buff_core.clear();
+                            buff_uptime.clear();
+
+                            write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
+                            write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
+                            write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
+                            write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
+                            write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
+
+                            // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4) + 2*font_small.get_height() as u16, "WiFi Status: TODO", &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                        }
+                        
+
                         match select::select(get_latest_msg(subscriber_ref), commands.receive()).await
                         {
                             Either::First(sensor_data)  =>
                             {
                                 defmt::info!("Display got {:?}", sensor_data);
+                                latest_sensor_data = Some(sensor_data);
 
-                                buff_probe.clear();
-                                buff_ext.clear();
-                                buff_hmdty.clear();
-                                buff_core.clear();
-                                buff_uptime.clear();
-
-                                write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
-                                write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
-                                write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
-                                write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
-                                write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
-
-                                // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(4) + 2*font_small.get_height() as u16, "WiFi Status: TODO", &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                            
                             },
                             Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
                         }

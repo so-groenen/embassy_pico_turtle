@@ -96,6 +96,7 @@ const MAX_CAP: usize     = 4;
 const MAX_COMMAND: usize = 16;
 
 const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
+const SENSOR_UPDATE_TIME: Duration = Duration::from_secs(5);
 
 type SensorPubSubChannel = PubSubChannel<ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
 type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensData, MAX_CAP, MAX_SUB,MAX_PUB>;
@@ -187,7 +188,7 @@ async fn sensor_task(publisher: SensorPublisher)
 
         defmt::info!("SENSOR: measuring {:?}", data);
         publisher.publish_immediate(data);
-        Timer::after_millis(2000).await;
+        Timer::after(SENSOR_UPDATE_TIME).await;
     }
 }
 
@@ -210,6 +211,20 @@ async fn get_latest_msg(subscriber: &mut SensorSubscriber) -> SensData
         msg = match newer_msg 
         {
             WaitResult::Message(m) => m,
+            WaitResult::Lagged(_)  => msg, // Keep the last valid msg if lagged
+        };
+    }
+    msg
+}
+
+fn try_get_latest_msg(subscriber: &mut SensorSubscriber) -> Option<SensData>
+{
+    let mut msg: Option<SensData> = subscriber.try_next_message_pure();
+    while let Some(newer_msg) = subscriber.try_next_message() 
+    {
+        msg = match newer_msg 
+        {
+            WaitResult::Message(m) => Some(m),
             WaitResult::Lagged(_)  => msg, // Keep the last valid msg if lagged
         };
     }
@@ -286,14 +301,14 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
     // Init gif iterator:
     let mut frame_it = make_frame_it(current_mode);
 
-    
+    let mut latest_sensor_data: Option<SensData> = None; 
     loop 
     {   
         match current_mode
         {
             DisplayMode::Sleeping => 
             {
-                match commands.receive().await // Wait for button press, which will send new state
+                match commands.receive().await
                 {
                     Command::WakeUp(new_mode) => 
                     {
@@ -301,7 +316,7 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                         display_ref.fill(colors::BLACK).await.expect("Could not fill display");
                         display_ref.set_sleep_mode(false).await.expect("Could not wake up");
                     }
-                    _ => {}
+                        _ => {defmt::warn!("Got command beside wakeup while sleeping, this should not happen.")}
                 }
             }
 
@@ -313,6 +328,7 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                     {
                         frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
                         current_mode = current_mode.play();
+
                     }
                     State::Play => 
                     {
@@ -339,39 +355,70 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
             {
                 match state
                 {
+                    // Update (if any) on Enter
                     State::OnEnter =>
                     {
+                        defmt::info!("** ON ENTER");
                         display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
                         display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
-
+                        if let Some(data) = try_get_latest_msg(subscriber_ref)
+                        {
+                            latest_sensor_data = Some(data)
+                        }
+                        
                         current_mode = current_mode.play();
                     }
+
+                    // First display what we got OnEnter, then we wait & update
                     State::Play => 
                     {
+                        if let Some(sensor_data) = &latest_sensor_data
+                        {
+                            buff_probe.clear();
+                            buff_ext.clear();
+                            buff_hmdty.clear();
+                            buff_core.clear();
+                            buff_uptime.clear();
+
+                            write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
+                            write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
+                            write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
+                            write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
+                            write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
+
+                            // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                        }
+
+
                         match select(get_latest_msg(subscriber_ref), commands.receive()).await
                         {
-                            Either::First(sensor_data)  =>
+                            Either::First(new_sensor_data)  =>
                             {
-                                defmt::info!("Display got {:?}", sensor_data);
+                                defmt::info!("Display got {:?}", new_sensor_data);
+                                latest_sensor_data = Some(new_sensor_data);
+                                // buff_probe.clear();
+                                // buff_ext.clear();
+                                // buff_hmdty.clear();
+                                // buff_core.clear();
+                                // buff_uptime.clear();
 
-                                buff_probe.clear();
-                                buff_ext.clear();
-                                buff_hmdty.clear();
-                                buff_core.clear();
-                                buff_uptime.clear();
+                                // write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
+                                // write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
+                                // write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
+                                // write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
+                                // write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
 
-                                write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
-                                write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
-                                write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
-                                write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
-                                write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
-
-                                // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                                display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                                // // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
+                                // display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                // display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                // display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
+                                // display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                                // display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
                             },
                             Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
                         }
