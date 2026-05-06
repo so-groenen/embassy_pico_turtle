@@ -10,6 +10,7 @@ use embassy_rp::gpio::{self, Input, Level, Output};
 use embassy_rp::spi::{self, Spi};
 use embassy_rp::{bind_interrupts};
 use embassy_rp::peripherals::{DMA_CH0,SPI0}; 
+use embassy_rp_st7789::font::ROMFont;
 use embassy_sync::pubsub::{PubSubChannel,Subscriber,Publisher,WaitResult};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::channel::Channel;
@@ -256,7 +257,12 @@ const DISPLAY_HEIGHT: usize = 240;
 const FB_WIDTH:  usize = 240;
 const FB_HEIGHT: usize = 240;
 
-
+const FONT_DEFAULT: &ROMFont = &fonts::VGA2_BOLD_16X32;
+const FONT_MEDIUM: &ROMFont  = &fonts::VGA1_16X16;
+const FONT_SMALL: &ROMFont   = &fonts::VGA1_8X16;
+const SENSOR_COLOR: u16      = colors::YELLOW;
+const STATUS_COLOR: u16      = colors::GREEN; 
+const BG_COLOR: u16          = colors::BLACK; 
 
 #[embassy_executor::task]
 async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static CommandChannel) 
@@ -271,14 +277,9 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
     let y = (DISPLAY_HEIGHT as u16 - gif.height()) / 2;
     let make_frame_it = |_mode: DisplayMode| -> FrameIterator<'_,Rgb565> {gif.frames()};
 
-    
-    // Setup text data;
-    let font            = fonts::VGA2_BOLD_16X32;
-    let font_medium     = fonts::VGA1_16X16;
-    let font_small      = fonts::VGA1_8X16;
-
+ 
     let pixel_spacing_y = 10_u16;
-    let get_text_y      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + font.get_height() as u16)};
+    let get_text_y      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + FONT_DEFAULT.get_height() as u16)};
 
     let mut buff_probe: String<64> = String::new();
     let mut buff_ext: String<64>   = String::new();
@@ -313,7 +314,7 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                     Command::WakeUp(new_mode) => 
                     {
                         current_mode = new_mode;
-                        display_ref.fill(colors::BLACK).await.expect("Could not fill display");
+                        display_ref.fill(BG_COLOR).await.expect("Could not fill display");
                         display_ref.set_sleep_mode(false).await.expect("Could not wake up");
                     }
                         _ => {defmt::warn!("Got command beside wakeup while sleeping, this should not happen.")}
@@ -359,8 +360,8 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                     State::OnEnter =>
                     {
                         defmt::info!("** ON ENTER");
-                        display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                        display_ref.draw_text(10, get_text_y(1), "Awaiting data...", &font_medium, colors::CYAN, colors::BLACK).await.expect("Could not draw text");
+                        display_ref.draw_text(10, get_text_y(0), "Ext. sensors:",    FONT_DEFAULT, colors::RED, BG_COLOR).await.expect("Could not draw text");
+                        display_ref.draw_text(10, get_text_y(1), "Awaiting data...", FONT_MEDIUM, colors::CYAN, BG_COLOR).await.expect("Could not draw text");
                         if let Some(data) = try_get_latest_msg(subscriber_ref)
                         {
                             latest_sensor_data = Some(data)
@@ -386,12 +387,12 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                             write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
                             write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
 
-                            // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                            display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                            display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                            display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                            display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                            display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
+                            // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", FONT_DEFAULT, colors::RED, BG_COLOR).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(1), &buff_probe[..], FONT_DEFAULT, SENSOR_COLOR, BG_COLOR).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   FONT_DEFAULT, SENSOR_COLOR, BG_COLOR).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], FONT_DEFAULT, SENSOR_COLOR, BG_COLOR).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4), &buff_core[..],  FONT_SMALL,   STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+                            display_ref.draw_text(10, get_text_y(4) + FONT_SMALL.get_height() as u16, &buff_uptime[..], FONT_SMALL, STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
                         }
 
 
@@ -401,24 +402,6 @@ async fn display_taks(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                             {
                                 defmt::info!("Display got {:?}", new_sensor_data);
                                 latest_sensor_data = Some(new_sensor_data);
-                                // buff_probe.clear();
-                                // buff_ext.clear();
-                                // buff_hmdty.clear();
-                                // buff_core.clear();
-                                // buff_uptime.clear();
-
-                                // write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
-                                // write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
-                                // write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
-                                // write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
-                                // write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
-
-                                // // display_ref.draw_text(10, get_text_y(0), "Ext. sensors:", &font, colors::RED, colors::BLACK).await.expect("Could not draw text");
-                                // display_ref.draw_text(10, get_text_y(1), &buff_probe[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                // display_ref.draw_text(10, get_text_y(2), &buff_ext[..],   &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                // display_ref.draw_text(10, get_text_y(3), &buff_hmdty[..], &font, colors::YELLOW, colors::BLACK).await.expect("Could not draw text");
-                                // display_ref.draw_text(10, get_text_y(4), &buff_core[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
-                                // display_ref.draw_text(10, get_text_y(4) + font_small.get_height() as u16, &buff_uptime[..], &font_small, colors::GREEN, colors::BLACK).await.expect("Could not draw text");
                             },
                             Either::Second(cmd) => {current_mode = handle_display_mode(cmd, display_ref).await},
                         }
@@ -469,7 +452,7 @@ async fn main(spawner: Spawner)
         Rotation::Landscape).await.unwrap();
 
     display.set_backlight(true);
-    display.fill(colors::BLACK).await.unwrap();
+    display.fill(BG_COLOR).await.unwrap();
  
     let publisher          = PUBSUB_CHANNEL.publisher().expect("Could not create publisher");
     let mqtt_subscriber    = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
