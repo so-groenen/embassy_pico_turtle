@@ -1,0 +1,90 @@
+use embassy_rp::peripherals::{I2C0, PIO1};
+use embassy_time::{Duration, Instant, Timer};
+use num_traits::float::FloatCore;
+
+use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::OneWire, types::SensorData};
+
+
+const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
+const PIO_STATEMACHINE: usize      = 1;
+const SENSOR_ERRVAL: f32           = -1_f32;
+
+trait Precision 
+{
+    fn round_with(self, n: u32) -> Self;
+}
+
+impl Precision for f32
+{
+    fn round_with(self, n: u32) -> Self
+    {
+        let p = 10_u32.pow(n) as f32;
+        (self * p).round() / p
+    }
+}
+
+////// SENSOR TASK //////
+
+#[embassy_executor::task]
+pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
+{
+
+    let start = Instant::now();
+
+    if let Err(e) = htu21.init().await
+    {
+        defmt::error!("*SENSOR_TASK: Could not init htu21 sensor: {:?}", e);
+        return;
+    }
+
+    if let Err(e) = onewire.scan().await
+    {
+        defmt::error!("*SENSOR_TASK: Probe disconnected: {:?}", e);
+        return;
+    }
+    
+    loop 
+    {   
+        let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
+        {
+            defmt::warn!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
+            SENSOR_ERRVAL
+        });
+        let core_temp    = core_temp_sensor.read_async_temp().await.unwrap_or_else(|e|
+        {
+            defmt::warn!("*SENSOR_TASK: Core (ADC): temperature error: {:?}",e);
+            SENSOR_ERRVAL
+
+        });
+        let ext_temp     = htu21.read_async_temp().await.unwrap_or_else(|e|
+        {
+            defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
+            SENSOR_ERRVAL
+
+        });
+ 
+        let humidity     = htu21.read_async_humidity().await.unwrap_or_else(|e|
+        {
+            defmt::warn!("*SENSOR_TASK: humidity: {:?}",e);
+            SENSOR_ERRVAL
+        });
+
+        defmt::info!("*SENSOR_TASK: One Wire temperature: {}°C", onewire_temp);
+        defmt::info!("*SENSOR_TASK: Core temperature: {}°C", core_temp);
+        defmt::info!("*SENSOR_TASK: Ext temperature: {}°C", ext_temp);
+        defmt::info!("*SENSOR_TASK: Relative humidity {}%", humidity);
+
+        let uptime       = Instant::now();
+        let uptime       = uptime.duration_since(start);
+        let sensor_data  = SensorData::new(
+            uptime,
+            onewire_temp.round_with(2),
+            core_temp.round_with(2),
+            ext_temp.round_with(2),
+            humidity.round_with(2));
+        // sender.send(sensor_data).await;
+        publisher.publish_immediate(sensor_data);
+
+        Timer::after(SENSOR_DELAY_TIME).await;
+    }
+}

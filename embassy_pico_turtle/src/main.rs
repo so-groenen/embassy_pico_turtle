@@ -10,8 +10,7 @@ mod wifi_config;
 
 mod channels;
 mod types;
-mod wifi_controller;
-
+ 
 
 use core::net::SocketAddr;
 use embassy_futures::select; 
@@ -69,51 +68,48 @@ use crate::channels::{DisplayCommands, SensorPubSub, SensorPublisher, SensorSubs
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
 use crate::types::{DisplayCommand, DisplayMode, SensorData, State, WifiCommand, WifiStatus};
-use crate::wifi_controller::WifiController;
-
 use {defmt_rtt as _, panic_probe as _};
 use embassy_net::Ipv4Address;
  
   
 
 
-
+use crate::mqtt_task::mqtt_task;
+use crate::sensor_task::sensor_task;
+use crate::wifi_task::{WifiController, wifi_task};
 
 
  
 
 const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
-const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
 
 
-// MQTT
+// // MQTT
 
-const TOPIC_SENSORS: &str = "api/sensors";
-const TOPIC_QUERIES: &str = "api/queries";
+// const TOPIC_SENSORS: &str = "api/sensors";
+// const TOPIC_QUERIES: &str = "api/queries";
  
-const CLIENT_NUM: usize = 1;
-const BUFFER_RX: usize  = 512;
-const BUFFER_TX: usize  = 512;
-type MqttTcpConn<'a>    = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
+// const CLIENT_NUM: usize = 1;
+// const BUFFER_RX: usize  = 512;
+// const BUFFER_TX: usize  = 512;
+// type MqttTcpConn<'a>    = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
-const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
-const HOST_PORT: u16     = 1883;
+// const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
+// const HOST_PORT: u16     = 1883;
 
 
 type MyST7789Display<'a> = ST7789Display<'a, NoPin, Output<'a>, Output<'a> ,SPI0>;
 
 static DISPLAY_COMMANDS:   DisplayCommands    = Channel::new();
 static SENSOR_PUBSUB:  SensorPubSub           = SensorPubSub::new();
-
 static WIFI_COMMAND_SIGNAL: WifiCommandSignal = WifiCommandSignal::new();
 static WIFI_STATUS: WifiStatusPubSub          = WifiStatusPubSub::new();
 
 
- 
-const PIO_STATEMACHINE: usize = 1;
-const SENSOR_ERRVAL: f32      = -1_f32;
 
 
+
+mod sensor_task;  
 
 async fn get_latest_msg(subscriber: &mut SensorSubscriber) -> SensorData
 {
@@ -168,301 +164,42 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
     runner.run().await
 }
   
-use num_traits::float::FloatCore;
-trait Precision 
-{
-    fn round_with(self, n: u32) -> Self;
-}
 
-impl Precision for f32
-{
-    fn round_with(self, n: u32) -> Self
-    {
-        let p = 10_u32.pow(n) as f32;
-        (self * p).round() / p
-    }
-}
+mod mqtt_task;
 
-////// SENSOR TASK //////
+// #[derive(defmt::Format)]
+// enum MqttTaskErrors<'a>
+// {
+//     MqttErr(MqttError<'a>),
+//     TcpErr(tcp::Error),
+// }
 
-#[embassy_executor::task]
-async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
-{
-
-    let start = Instant::now();
-
-    if let Err(e) = htu21.init().await
-    {
-        defmt::error!("*SENSOR_TASK: Could not init htu21 sensor: {:?}", e);
-        return;
-    }
-
-    if let Err(e) = onewire.scan().await
-    {
-        defmt::error!("*SENSOR_TASK: Probe disconnected: {:?}", e);
-        return;
-    }
-    
-    loop 
-    {   
-        let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
-        {
-            defmt::warn!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
-            SENSOR_ERRVAL
-        });
-        let core_temp    = core_temp_sensor.read_async_temp().await.unwrap_or_else(|e|
-        {
-            defmt::warn!("*SENSOR_TASK: Core (ADC): temperature error: {:?}",e);
-            SENSOR_ERRVAL
-
-        });
-        let ext_temp     = htu21.read_async_temp().await.unwrap_or_else(|e|
-        {
-            defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
-            SENSOR_ERRVAL
-
-        });
+// impl<'a> From<MqttError<'a>> for MqttTaskErrors<'a>
+// {
+//     fn from(value: MqttError<'a>) -> Self 
+//     {
+//         MqttTaskErrors::MqttErr(value)    
+//     }
+// }
  
-        let humidity     = htu21.read_async_humidity().await.unwrap_or_else(|e|
-        {
-            defmt::warn!("*SENSOR_TASK: humidity: {:?}",e);
-            SENSOR_ERRVAL
-        });
+// const WIFI_RECO_TIMEOUT: Duration = Duration::from_secs(5);
+// const WIFI_RETRY_AFTER:  Duration = Duration::from_secs(5);
 
-        defmt::info!("*SENSOR_TASK: One Wire temperature: {}°C", onewire_temp);
-        defmt::info!("*SENSOR_TASK: Core temperature: {}°C", core_temp);
-        defmt::info!("*SENSOR_TASK: Ext temperature: {}°C", ext_temp);
-        defmt::info!("*SENSOR_TASK: Relative humidity {}%", humidity);
+mod wifi_task;
 
-        let uptime       = Instant::now();
-        let uptime       = uptime.duration_since(start);
-        let sensor_data  = SensorData::new(
-            uptime,
-            onewire_temp.round_with(2),
-            core_temp.round_with(2),
-            ext_temp.round_with(2),
-            humidity.round_with(2));
-        // sender.send(sensor_data).await;
-        publisher.publish_immediate(sensor_data);
-
-        Timer::after(SENSOR_DELAY_TIME).await;
-    }
-}
-
-#[derive(defmt::Format)]
-enum MqttTaskErrors<'a>
-{
-    MqttErr(MqttError<'a>),
-    TcpErr(tcp::Error),
-}
-
-impl<'a> From<MqttError<'a>> for MqttTaskErrors<'a>
-{
-    fn from(value: MqttError<'a>) -> Self 
-    {
-        MqttTaskErrors::MqttErr(value)    
-    }
-}
- 
-const WIFI_RECO_TIMEOUT: Duration = Duration::from_secs(5);
-const WIFI_RETRY_AFTER:  Duration = Duration::from_secs(5);
-
-
-#[embassy_executor::task]
-async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: SensorSubscriber, mut wifi_status: WifiStatusSub,)
-{
-    let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
- 
-    let tcp_client                 = TcpClient::new(stack, &client_state);
-    let remote_endpoint:SocketAddr = IpEndpoint::new(HOST_IP,HOST_PORT).into();
- 
-    static SENSOR_DATA_BUFF: StaticCell<[u8;128]> = StaticCell::new();
-    let sensor_buffer = SENSOR_DATA_BUFF.init([0_u8;128]);
-    
-    stack.wait_config_up().await;
-    loop
-    {
-        let mut client_buffer =  [0; 1024];
-        let mut client_buffer =  BumpBuffer::new(&mut client_buffer); // Bumpbuffer does NOT own the buffer, hence we need to create a new one after each loop iteration.
-        defmt::info!("*MQTT_TASK: stack is up: {}", stack.is_link_up());
-        defmt::info!("*MQTT_TASK: config is up: {}", stack.is_config_up());
-
-        if let Err(e) =  mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, &mut subscriber, &mut client_buffer).await
-        {
-            match e
-            {
-                MqttTaskErrors::MqttErr(mqtt_err) => 
-                {
-                    defmt::error!("*MQTT_TASK: Mqtt connection fail: {:?}", mqtt_err);
-                    defmt::warn!("Reconnecting in 5s");
-                    Timer::after_secs(5).await;
-                }
-                MqttTaskErrors::TcpErr(tcp_err) => 
-                {
-                    defmt::assert_eq!(tcp_err, tcp::Error::ConnectionReset);
-                    // WIFI_STATUS_SIGNAL.signal(false);
-                    defmt::error!("*MQTT_TASK: TCP connection fail: {:?}", tcp_err);
-                    defmt::info!("MQTT_TASK: Try Reconnect");
-                    WIFI_COMMAND_SIGNAL.signal(WifiCommand::Disconnect);
-                    Timer::after_millis(500).await;
-                    WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
-                    while wifi_status.next_message_pure().await != WifiStatus::Connected
-                    {
-                    }
-
-                    stack.wait_link_up().await;
-                    stack.wait_config_up().await;
-                    defmt::info!("MQTT_TASK: TCP/IP reconnection success!");
-                }
-            }
-        }
-        
-    }
-   
-}
- 
-async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER_RX,BUFFER_TX>, 
-                                    remote_endpoint: &SocketAddr,
-                                    sensor_buffer: &'a mut [u8],
-                                    subscriber: &mut SensorSubscriber,
-                                    client_buffer: &'a mut BumpBuffer<'a>) -> Result<(), MqttTaskErrors<'a>>
-{
-    let connection  = match tcp_client.connect(*remote_endpoint).await
-    {
-        Ok(connection) => connection, 
-        Err(e)         => 
-        {
-            defmt::error!("mqtt_connection_cycle: COULD NOT CONNECT: {:?}", e);
-            return Err(MqttTaskErrors::TcpErr(e));
-        }
-    };
-
-    while let Some(_) = subscriber.try_next_message_pure() // We clear all the message when starting a new connection cycle
-    {
-    }
-    
-        
-    let mut client = Client::<MqttTcpConn,BumpBuffer, 1, 1, 1, 16>::new(client_buffer);
-    defmt::info!("*MQTT_TASK: Connected to host!");
-
-    let connect_options = ConnectOptions::new()
-        .clean_start()
-        .session_expiry_interval(SessionExpiryInterval::NeverEnd)
-        .user_name(MqttString::try_from("me").unwrap())
-        .password(MqttBinary::try_from("").unwrap());
-    
-
-    // Setup connection
-    client.connect(connection, &connect_options, Some(MqttString::from_str("idd").unwrap())).await?;
- 
-    
-    let topic_sub   = TopicName::new(MqttString::from_str(TOPIC_QUERIES).unwrap()).unwrap();    
-    let topic_pub   = TopicName::new(MqttString::from_str(TOPIC_SENSORS).unwrap()).unwrap();
-    let pub_options =
-        PublicationOptions::new(TopicReference::Mapping(topic_pub.clone(), 1)).exactly_once();
-
-    client.subscribe(topic_sub.as_borrowed().into(), SubscriptionOptions::new().exactly_once()).await.unwrap();
-
-
-    // Wait for subscription acknowledgement
-    match client.poll().await 
-    {
-        Ok(Event::Suback(_)) =>
-        {
-            defmt::info!("*MQTT_TASK: Subscribed with reason code");
-        }
-        Ok(e) => 
-        {
-            defmt::error!("*MQTT_TASK: Expected Suback but received event: {:?}",e);
-            // return Err(e);
-        }
-        Err(e) =>
-        {
-            defmt::error!("*MQTT_TASK: Failed to receive Suback: {:?}", e);
-            return Err(MqttTaskErrors::MqttErr(e));
-        }
-    }
-
-    loop
-    {
-        match embassy_futures::select::select(client.poll(), subscriber.next_message_pure()).await
-        {
-            Either::First(mqtt_res) => 
-            {
-                match mqtt_res 
-                {
-                    Ok(Event::Publish(payload)) => //The server sent a PUBLISH packet.
-                    {
-                        defmt::info!("Publish received");
-                        let message = str::from_utf8(&payload.message).expect("COuld not convert");
-                        defmt::info!("Got: {}", message);
-                    }
-                    Ok(e)  => defmt::info!("*MQTT_TASK: Other event: {:?}", e),
-                    Err(MqttError::RecoveryRequired) => 
-                    {
-                        return Err(MqttTaskErrors::MqttErr(MqttError::RecoveryRequired));
-                    }
-                    Err(MqttError::Network(e)) => 
-                    {
-                        defmt::error!("*MQTT_TASK: mqtt network error: {:?}", e);
-                        match e 
-                        {
-                            ErrorKind::ConnectionReset => 
-                            {
-                                 return Err(MqttTaskErrors::TcpErr(tcp::Error::ConnectionReset))    
-                            }
-                            _ => {}
-                        }
-                    }
-                    Err(e) => 
-                    {
-                        defmt::error!("*MQTT_TASK: mqtt other error: {:?}", e);
-                    }
-                }
-            }
-            Either::Second(msg_to_publish) => 
-            {
-                let len = match serde_json_core::to_slice(&msg_to_publish, sensor_buffer)
-                {
-                    Ok(len) => len,
-                    Err(_) => {defmt::warn!("Could not parse json data"); continue;}
-                };
-                let serialized = Bytes::from(&sensor_buffer[..len]);
-                match client.publish(&pub_options, serialized).await
-                {
-                    Ok(id) => 
-                    {
-                        if id.is_none()
-                        {
-                            defmt::error!("*MQTT_TASK: PACKED ID IS NONE");
-                        }
-                        let id = id.unwrap();
-                        let u = id.get();
-                        defmt::info!("*MQTT_TASK: Published message with packet identifier {}", u);
-                    }
-                    Err(e) => 
-                    {
-                        defmt::warn!("*MQTT_TASK: Failed to send Publish: {:?}", e);
-                    }
-                };
-            }       
-        }
-    }
-    // Ok(())
-}
-//////// WIFI HANDLER //////
-#[embassy_executor::task]
-async fn wifi_task(mut wifi_controller: WifiController<'static>)
-{
-    loop 
-    {
-        match WIFI_COMMAND_SIGNAL.wait().await
-        {
-            WifiCommand::Connect    => wifi_controller.wifi_reconnect_cycle(WIFI_RECO_TIMEOUT, WIFI_RETRY_AFTER).await,
-            WifiCommand::Disconnect => wifi_controller.disconnect().await,
-        }
-    }
-}
+// //////// WIFI HANDLER //////
+// #[embassy_executor::task]
+// async fn wifi_task(mut wifi_controller: WifiController<'static>)
+// {
+//     loop 
+//     {
+//         match WIFI_COMMAND_SIGNAL.wait().await
+//         {
+//             WifiCommand::Connect    => wifi_controller.wifi_reconnect_cycle(WIFI_RECO_TIMEOUT, WIFI_RETRY_AFTER).await,
+//             WifiCommand::Disconnect => wifi_controller.disconnect().await,
+//         }
+//     }
+// }
 
 
 
@@ -834,11 +571,12 @@ async fn main(spawner: Spawner)
 
  
 //Start Wifi task, Start Wifi & wait for IP:
-    let wifi_status_pub         = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
+    let wifi_status_pub       = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
     let mut wifi_display_sub = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
     let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
 
-    spawner.spawn(unwrap!(wifi_task(WifiController::new(WifiConfig::new(), control, wifi_status_pub))));
+    let controller = WifiController::new(WifiConfig::new(), control, wifi_status_pub);
+    spawner.spawn(unwrap!(wifi_task(controller, &WIFI_COMMAND_SIGNAL)));
     WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
     
     wifi_init_display(&mut display, &mut wifi_display_sub).await;
@@ -854,7 +592,7 @@ async fn main(spawner: Spawner)
     let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
 
     spawner.spawn(unwrap!(button_task(button, &DISPLAY_COMMANDS)));
-    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub)));
+    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
     spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
     spawner.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));
 
