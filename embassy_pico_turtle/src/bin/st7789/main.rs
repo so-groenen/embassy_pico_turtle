@@ -11,6 +11,7 @@ use embassy_rp::spi::{self, Spi};
 use embassy_rp::{bind_interrupts};
 use embassy_rp::peripherals::{DMA_CH0,SPI0}; 
 use embassy_rp_st7789::font::ROMFont;
+use embassy_sync::mutex::Mutex;
 use embassy_sync::pubsub::{PubSubChannel,Subscriber,Publisher,WaitResult};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::channel::Channel;
@@ -149,6 +150,7 @@ async fn mode_toggle(mut button: Input<'static>, commands: &'static CommandChann
 }   
 
 
+ 
 
 #[embassy_executor::task]
 async fn sensor_task(publisher: SensorPublisher)
@@ -160,6 +162,7 @@ async fn sensor_task(publisher: SensorPublisher)
     let delta_ext     = 5_f32;
     let mut rands     = [0_f32; 4];
     let start = Instant::now();
+    
     loop 
     {
         for r in rands.iter_mut()
@@ -428,16 +431,18 @@ async fn main(spawner: Spawner)
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     
 
-    let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
- 
+    // let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH0, Irqs, config);
+    let spi = Spi::new_txonly(p.SPI0, p.PIN_2, p.PIN_3, p.DMA_CH0, Irqs, config);
+
     
     let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../../../assets/Ferris-240x240.gif")).unwrap();
   
- 
+    //MOSI: Green
+    //SCLK: Orange
     let reset_pin = NoPin::new();
-    let dc_pin = Output::new(p.PIN_9, Level::High);
-    let cs_pin = Output::new(p.PIN_5, Level::High);
-    let bl_pin = Output::new(p.PIN_4, Level::High);
+    let dc_pin = Output::new(p.PIN_4, Level::High);//Violet
+    let cs_pin = Output::new(p.PIN_5, Level::High);//White
+    let bl_pin = Output::new(p.PIN_0, Level::High);//blue
     
     let button = Input::new(p.PIN_15, gpio::Pull::Up);
  
@@ -458,7 +463,7 @@ async fn main(spawner: Spawner)
     let mqtt_subscriber    = PUBSUB_CHANNEL.subscriber().expect("Could not create mqtt subscriber");
     let display_subscriber = PUBSUB_CHANNEL.subscriber().expect("Could not create display subscriber");
 
-    spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
+    // spawner.spawn(unwrap!(mode_toggle(button, &COMMANDS)));
     spawner.spawn(unwrap!(sensor_task(publisher)));
     spawner.spawn(unwrap!(mqtt_task(mqtt_subscriber)));
     spawner.spawn(unwrap!(display_taks(display, turtle_gif, display_subscriber, &COMMANDS)));
