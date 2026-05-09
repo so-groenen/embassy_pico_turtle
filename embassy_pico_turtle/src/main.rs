@@ -6,6 +6,12 @@
 mod onewire;
 mod htu21d;
 mod adc_core_temp_sensor;
+mod wifi_config;
+
+mod channels;
+mod types;
+mod wifi_controller;
+
 
 use core::net::SocketAddr;
 use embassy_futures::select; 
@@ -15,7 +21,7 @@ use embassy_sync::signal::Signal;
 use embedded_io_async::ErrorKind;
 use core::fmt::{Write};
 use defmt::{self, unwrap};
-use embassy_pico_turtle::wifi_config::{ WifiConfig};
+use crate::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
 use embassy_rp_st7789::font::{Font, ROMFont};
 use embassy_rp_st7789::{colors, fonts};
@@ -59,90 +65,22 @@ use embedded_nal_async::{TcpConnect};
 use embassy_rp::clocks::RoscRng;
 use tinygif::{FrameIterator, Gif};
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
+use crate::channels::{DisplayCommands, SensorPubSub, SensorPublisher, SensorSubscriber, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub};
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
+use crate::types::{DisplayCommand, DisplayMode, SensorData, State, WifiCommand, WifiStatus};
+use crate::wifi_controller::WifiController;
 
 use {defmt_rtt as _, panic_probe as _};
 use embassy_net::Ipv4Address;
  
- 
-
-#[derive(Serialize, Deserialize, Clone, defmt::Format)]
-struct SensorData
-{
-    uptime:  String<32>,//h:m:s
-    onewire: f32,       //°C
-    core: f32,          //°C
-    ext_temp: f32,      //°C
-    humidity: f32,      //%
-}
-impl SensorData
-{
-    fn new(uptime: Duration, onewire_temp: f32, core_temp: f32, ext_temp: f32, humidity: f32)  -> Self
-    {
-
-        let uptime    = uptime.as_secs();
-        let sec       = uptime % 60 ;
-        let total_min = uptime.div_floor(60);
-        let hour      = total_min.div_floor(60);
-        let min       = total_min % 60;
-
-        let uptime: String<32> = format!("{}h {}m {}s", hour, min, sec).unwrap();
-
-        Self { uptime, onewire: onewire_temp, core: core_temp, ext_temp, humidity}
-    }
-}
+  
 
 
 
 
-
-#[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
-enum State
-{
-    OnEnter,
-    Play,
-}
-
-#[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
-enum DisplayMode
-{
-    Gif(State),
-    SensorText(State),
-    Sleeping,
-}
-
-impl DisplayMode {
-    fn next_active(self) -> Self 
-    {
-        match self
-        {
-            DisplayMode::Gif(x)        => DisplayMode::SensorText(x),   
-            DisplayMode::SensorText(x) => DisplayMode::Gif(x),
-            DisplayMode::Sleeping      => DisplayMode::Sleeping // !!!!
-        }
-    }
-    fn play(self) -> Self 
-    {
-        match self
-        {
-            DisplayMode::Gif(_)        =>  DisplayMode::Gif(State::Play),
-            DisplayMode::SensorText(_) =>  DisplayMode::SensorText(State::Play),
-            DisplayMode::Sleeping      =>  DisplayMode::Sleeping, // !!!!
-        }
-    }
-    
-}
 
  
-enum DisplayCommand
-{
-    Next(DisplayMode),
-    Sleep,
-    WakeUp(DisplayMode)
-}  
-
-
 
 const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(10);
 const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
@@ -156,122 +94,24 @@ const TOPIC_QUERIES: &str = "api/queries";
 const CLIENT_NUM: usize = 1;
 const BUFFER_RX: usize  = 512;
 const BUFFER_TX: usize  = 512;
+type MqttTcpConn<'a>    = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 const HOST_IP: IpAddress = IpAddress::Ipv4(Ipv4Address::new(192,168,178,52));
 const HOST_PORT: u16     = 1883;
 
-// CHANNELS
 
-const MAX_SUB: usize     = 2;
-const MAX_PUB: usize     = 1;
-const MAX_CAP: usize     = 4;
-const MAX_COMMAND: usize = 16;
-
-type SensorPubSubChannel = PubSubChannel<ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
-type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
-type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
-type DisplayCommands     = Channel<ThreadModeRawMutex, DisplayCommand, MAX_COMMAND>;
 type MyST7789Display<'a> = ST7789Display<'a, NoPin, Output<'a>, Output<'a> ,SPI0>;
 
-static DISPLAY_COMMANDS:   DisplayCommands  = Channel::new();
-static SENSOR_PUBSUB:  SensorPubSubChannel = SensorPubSubChannel::new();
+static DISPLAY_COMMANDS:   DisplayCommands    = Channel::new();
+static SENSOR_PUBSUB:  SensorPubSub           = SensorPubSub::new();
 
-#[derive(Clone, Copy, defmt::Format, PartialEq, Debug)]
-enum WifiStatus
-{
-    Connected,
-    Disconnected,
-    Connecting,
-    Timeout,
-    ConnectionFailure
-}
- 
-
-
-#[derive(Clone, Copy, defmt::Format)]
-enum WifiCommand
-{
-    Connect,
-    Disconnect,
-}
-
-const WIFI_SUB: usize = 2;
-const WIFI_PUB: usize = 1;
-const WIFI_CAP: usize = 1;
-
-type WifiStatusPubSub  = PubSubChannel<ThreadModeRawMutex, WifiStatus, WIFI_CAP, WIFI_SUB,WIFI_PUB>;
-type WifiStatusSub     = Subscriber<'static,ThreadModeRawMutex, WifiStatus, WIFI_CAP, WIFI_SUB,WIFI_PUB>;
-type WifiStatusPub     = Publisher<'static,ThreadModeRawMutex, WifiStatus, WIFI_CAP, WIFI_SUB,WIFI_PUB>;
-type WifiCommandSignal = Signal<ThreadModeRawMutex, WifiCommand>;
-
-// static WIFI_STATUS_SIGNAL: WifiStatusSignal   = WifiStatusSignal::new();
 static WIFI_COMMAND_SIGNAL: WifiCommandSignal = WifiCommandSignal::new();
 static WIFI_STATUS: WifiStatusPubSub          = WifiStatusPubSub::new();
-struct WifiController<'a>
-{
-    wifi_config: WifiConfig,
-    control:  cyw43::Control<'a>,
-    publisher: WifiStatusPub,
-}
 
-impl<'a> WifiController<'a>
-{
-    pub fn new(wifi_config: WifiConfig, control: cyw43::Control<'a>, publisher: WifiStatusPub) -> Self
-    {
-        Self {wifi_config, control, publisher}
-    }
-    pub async fn disconnect(&mut self)
-    {
-        self.control.leave().await;
-        self.publisher.publish_immediate(WifiStatus::Disconnected);
-    }
-    pub async fn wifi_reconnect_cycle(&mut self, timeout: Duration, reco_duration: Duration)
-    {
-        // self.disconnect().await;
-        loop
-        {
-            let mut join_options = JoinOptions::new(self.wifi_config.password.as_bytes());
-            join_options.auth    = cyw43::JoinAuth::Wpa2;
-            defmt::info!("wifi_reconnect_cycle: try join");
- 
-
-            self.publisher.publish_immediate(WifiStatus::Connecting);
-
-            let join_future = self.control.join(self.wifi_config.ssid, join_options);
-            match embassy_futures::select::select(join_future, Timer::after(timeout)).await
-            {
-                Either::First(wifi) => 
-                {
-                    match wifi 
-                    {
-                        Ok(_) => break, 
-                        Err(e) => 
-                        {
-                            defmt::error!("wifi_reconnect_cycle: Rejoin failed: {:?}", e);
-                            defmt::warn!("wifi_reconnect_cycle: Try again after {:?}", reco_duration);
-                            self.control.leave().await;
-                            self.publisher.publish_immediate(WifiStatus::ConnectionFailure);
-                            Timer::after(reco_duration).await;
-                        }
-                    }
-                }
-                Either::Second(_) => 
-                {
-                    self.control.leave().await;
-                    self.publisher.publish_immediate(WifiStatus::Timeout);
-                    defmt::warn!("wifi_reconnect_cycle: Wifi time out! try again ...");
-                } 
-            }
-        }
-        self.publisher.publish_immediate(WifiStatus::Connected);
-        defmt::info!("wifi_reconnect_cycle: Wifi reconnection success!");
-    }
-}
 
  
 const PIO_STATEMACHINE: usize = 1;
 const SENSOR_ERRVAL: f32      = -1_f32;
-type MqttTcpConn<'a> = TcpConnection<'a,CLIENT_NUM,BUFFER_RX,BUFFER_TX>;
 
 
 
@@ -428,7 +268,6 @@ const WIFI_RECO_TIMEOUT: Duration = Duration::from_secs(5);
 const WIFI_RETRY_AFTER:  Duration = Duration::from_secs(5);
 
 
-// Async Message I/O for MQTT protocol over TCP network
 #[embassy_executor::task]
 async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: SensorSubscriber, mut wifi_status: WifiStatusSub,)
 {
@@ -630,7 +469,7 @@ async fn wifi_task(mut wifi_controller: WifiController<'static>)
 //////// BUTTON TOGGLE TAKS FOR DISPLAY TASK /////
 
 #[embassy_executor::task]
-async fn mode_toggle(mut button: Input<'static>, commands: &'static DisplayCommands)
+async fn button_task(mut button: Input<'static>, commands: &'static DisplayCommands)
 {
     let first_mode  = DisplayMode::SensorText(State::OnEnter);
     let mut current = first_mode;
@@ -742,7 +581,7 @@ async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, R
     let mut current_mode = match commands.receive().await
     {
         DisplayCommand::Next(mode) => mode,
-        _                   => DisplayMode::Gif(State::OnEnter),
+        _                          => DisplayMode::Gif(State::OnEnter),
     };
 
     // Init gif iterator:
@@ -926,7 +765,7 @@ async fn main(spawner: Spawner)
 // SPI LCD-TFT Display:
 
     let mut config   = spi::Config::default();
-    config.frequency = clocks::clk_sys_freq()/4;//Hz 
+    config.frequency = clocks::clk_sys_freq()/4;//155/4 MHz 
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     
@@ -986,7 +825,7 @@ async fn main(spawner: Spawner)
     let config = Config::dhcpv4(config);
     let seed   = rng.next_u64();
  
-    // Init network stack
+// Setup network stack
     static RESOURCES: StaticCell<StackResources<7>> = StaticCell::new();
     let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
 
@@ -994,15 +833,15 @@ async fn main(spawner: Spawner)
     spawner.spawn(unwrap!(net_task(runner)));
 
  
-//Start wifi task, Startup Wifi & wait for IP:
+//Start Wifi task, Start Wifi & wait for IP:
     let wifi_status_pub         = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
-    let mut wifi_status_display = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
-    let wifi_status_mqtt        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
+    let mut wifi_display_sub = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
+    let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
 
     spawner.spawn(unwrap!(wifi_task(WifiController::new(WifiConfig::new(), control, wifi_status_pub))));
     WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
     
-    wifi_init_display(&mut display, &mut wifi_status_display).await;
+    wifi_init_display(&mut display, &mut wifi_display_sub).await;
     defmt::info!("Join success!");
 
     wait_for_ip_display(&mut display, &stack).await;
@@ -1014,10 +853,10 @@ async fn main(spawner: Spawner)
     let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
     let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
 
-    spawner.spawn(unwrap!(mode_toggle(button, &DISPLAY_COMMANDS)));
-    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_status_mqtt)));
+    spawner.spawn(unwrap!(button_task(button, &DISPLAY_COMMANDS)));
+    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub)));
     spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
-    spawner.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_status_display)));
+    spawner.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));
 
     loop
     {
