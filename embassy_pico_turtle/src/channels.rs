@@ -24,4 +24,4 @@ pub type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensorData
 pub type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
 
 // Display Commands:
-pub type DisplayCommands     = Channel<ThreadModeRawMutex, DisplayCommand, MAX_COMMAND>;
+pub type DisplayCommandChannel     = Channel<ThreadModeRawMutex, DisplayCommand, MAX_COMMAND>;

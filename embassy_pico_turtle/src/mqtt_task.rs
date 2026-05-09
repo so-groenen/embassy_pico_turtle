@@ -96,9 +96,13 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: Senso
             }
         }
         
-    }
-   
+    }  
 }
+ 
+
+
+
+
  
 async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER_RX,BUFFER_TX>, 
                                     remote_endpoint: &SocketAddr,
