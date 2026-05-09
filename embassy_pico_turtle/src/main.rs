@@ -440,8 +440,7 @@ async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: SensorSub
     static SENSOR_DATA_BUFF: StaticCell<[u8;128]> = StaticCell::new();
     let sensor_buffer = SENSOR_DATA_BUFF.init([0_u8;128]);
     
-    // let subscriber = &mut subscriber;
-    // let control    = &mut control;
+    stack.wait_config_up().await;
     loop
     {
         let mut client_buffer =  [0; 1024];
@@ -472,11 +471,9 @@ async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: SensorSub
                     {
                     }
 
-                    // wifi_reconnect_cycle(control, WIFI_RECO_TIMEOUT, WIFI_RETRY_AFTER).await;
                     stack.wait_link_up().await;
                     stack.wait_config_up().await;
                     defmt::info!("MQTT_TASK: TCP/IP reconnection success!");
-                    // WIFI_STATUS_SIGNAL.signal(true);
                 }
             }
         }
@@ -753,7 +750,6 @@ async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, R
 
     let mut latest_sensor_data: Option<SensorData> = None; 
     let mut latest_wifi_status: WifiStatus         = WifiStatus::Connected; 
-    // let mut ticker: Option<Ticker> = None; 
 
     loop 
     {   
@@ -779,7 +775,6 @@ async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                 {
                     State::OnEnter =>
                     {
-                        // ticker       = Some(Ticker::every(Duration::from_millis(33)));
                         frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
                         current_mode = current_mode.play();
 
@@ -793,18 +788,10 @@ async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, R
                                 frame.draw(&mut fb_gif).expect("Could not draw on framebuffer");
                                 display.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.expect("Could draw framebuffer on display");
                                 
-                                // let ticker_fut = ticker.as_mut().unwrap().next();
-
                                 if let Ok(cmd) = commands.try_receive()
                                 {
                                     current_mode = handle_display_mode(cmd, &mut display).await
                                 }
-
-                                // match select(Timer::after_millis(5), commands.receive()).await
-                                // {
-                                //     Either::First(_)    => continue,
-                                //     Either::Second(cmd) => {current_mode = handle_display_mode(cmd, &mut display).await},
-                                // }
                             }
                             None => {frame_it = make_frame_it(current_mode)}
                         }
@@ -906,15 +893,17 @@ async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, R
 async fn main(spawner: Spawner) 
 {
     let p       = embassy_rp::init(Default::default());
+
+// load wifi firmware:
     let fw      = aligned_bytes!("../cyw43-firmware/43439A0.bin");      // cyw 43 wifi driver firmware
     let clm     = aligned_bytes!("../cyw43-firmware/43439A0_clm.bin");  // Country Locale Matrix: 
     let nvram   = aligned_bytes!("../cyw43-firmware/nvram_rp2040.bin"); // cyw43 Non-Volatile RAM config: RF settings etc
     let mut rng = RoscRng;
 
-// Load data
+// load gif
     let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../assets/Ferris-240x240.gif")).unwrap();
 
-// Sensors:
+// Setup sensors:
 
     // On-chip ADC:
     let adc              = Adc::new(p.ADC, Irqs, Default::default());
@@ -960,13 +949,8 @@ async fn main(spawner: Spawner)
 
     display.fill(BG_COLOR).await.expect("Could not fill display");
 
-    let pixel_spacing_y = 5_u16;
-    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
 
-    display.draw_text(10, line(0), "Initilizing Wifi...",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
-
-
-// c43 WIFI Set up, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
+// cyw43 wifi setup, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
 
     let pwr        = Output::new(p.PIN_23, Level::Low);
     let cs         = Output::new(p.PIN_25, Level::High);
@@ -984,8 +968,6 @@ async fn main(spawner: Spawner)
         p.PIN_29,
         dma::Channel::new(p.DMA_CH0, Irqs),
     );
-
-    // Set up Wifi Driver
     static STATE: StaticCell<cyw43::State> = StaticCell::new();
     let state = STATE.init(cyw43::State::new());
     let (net_device, mut control, runner) = cyw43::new(state, pwr, piospi, fw, nvram).await;
@@ -998,7 +980,7 @@ async fn main(spawner: Spawner)
         .await;
 
 
-    // Setup DHCP for dynamic IP ...
+// Setup DHCP config for dynamic IP
     let mut config            = DhcpConfig::default();
     config.max_lease_duration = Some(Duration::from_secs(60*60*24)); //Ensure we stay connected! Otherwise we need to reconnect, which we need to handle more cleanly.
     let config = Config::dhcpv4(config);
@@ -1010,16 +992,47 @@ async fn main(spawner: Spawner)
 
     defmt::info!("Spawning net task");
     spawner.spawn(unwrap!(net_task(runner)));
-    // let wifi_config = WifiConfig::new();
 
+ 
+//Start wifi task, Startup Wifi & wait for IP:
     let wifi_status_pub         = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
     let mut wifi_status_display = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
     let wifi_status_mqtt        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
- 
 
     spawner.spawn(unwrap!(wifi_task(WifiController::new(WifiConfig::new(), control, wifi_status_pub))));
     WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
     
+    wifi_init_display(&mut display, &mut wifi_status_display).await;
+    defmt::info!("Join success!");
+
+    wait_for_ip_display(&mut display, &stack).await;
+    defmt::info!("Stack is up!");
+
+
+//Launch all other tasks
+    let sensor_pub         = SENSOR_PUBSUB.publisher().expect("Could not create publisher");
+    let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
+    let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
+
+    spawner.spawn(unwrap!(mode_toggle(button, &DISPLAY_COMMANDS)));
+    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_status_mqtt)));
+    spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
+    spawner.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_status_display)));
+
+    loop
+    {
+        Timer::after_secs(30).await;
+        WIFI_COMMAND_SIGNAL.signal(WifiCommand::Disconnect);
+        defmt::warn!("Disconnecting!");
+    }
+}
+
+async fn wifi_init_display(display: &mut MyST7789Display<'_>, wifi_status_display: &mut WifiStatusSub)  
+{
+    let pixel_spacing_y = 5_u16;
+    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
+
+    display.draw_text(10, line(0), "Initilizing Wifi...",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
     display.draw_text(10, line(1), "Try joining WiFi...", LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
     loop 
     {
@@ -1041,7 +1054,12 @@ async fn main(spawner: Spawner)
     }
     display.draw_text(10, line(2), "Join success!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
     display.draw_text(10, line(3), "                  ",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
-    defmt::info!("JOIN SUCCESS");
+}
+
+async fn wait_for_ip_display(display: &mut MyST7789Display<'_>, stack: &embassy_net::Stack<'_>)
+{
+    let pixel_spacing_y = 5_u16;
+    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
 
     defmt::info!("waiting for link...");
     stack.wait_link_up().await;
@@ -1050,64 +1068,8 @@ async fn main(spawner: Spawner)
     display.draw_text(10, line(4), "Waiting for IP from DHCP...", LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
     stack.wait_config_up().await;
 
-    
-    defmt::info!("Stack is up!");
+
     display.draw_text(10, line(5), "IP: OK!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
     Timer::after_secs(3).await;
-
-
-    let sensor_pub         = SENSOR_PUBSUB.publisher().expect("Could not create publisher");
-    let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
-    let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
-
-    spawner.spawn(unwrap!(mode_toggle(button, &DISPLAY_COMMANDS)));
-    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_status_mqtt)));
-    spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
-    spawner.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_status_display)));
-
-    loop
-    {
-        Timer::after_secs(30).await;
-        WIFI_COMMAND_SIGNAL.signal(WifiCommand::Disconnect);
-        defmt::warn!("Disconnecting!");
-    }
 }
-
- 
-// async fn wifi_reconnect_cycle(control: &mut cyw43::Control<'_>, timeout: Duration, reco_duration: Duration)
-// {
-//     let wifi_config      = WifiConfig::new();
-//     control.leave().await;
-//     loop
-//     {
-//         let mut join_options = JoinOptions::new(wifi_config.password.as_bytes());
-//         join_options.auth    = cyw43::JoinAuth::Wpa2;
-//         defmt::info!("wifi_reconnect_cycle: try rejoin");
-//         let join_future = control.join(wifi_config.ssid, join_options);
-
-//         match embassy_futures::select::select(join_future, Timer::after(timeout)).await
-//         {
-//             Either::First(wifi) => 
-//             {
-//                 match wifi 
-//                 {
-//                     Ok(_) => break, 
-//                     Err(e) => 
-//                     {
-//                         defmt::error!("wifi_reconnect_cycle: Rejoin failed: {:?}", e);
-//                         defmt::warn!("wifi_reconnect_cycle: Try again after {:?}", reco_duration);
-//                         control.leave().await;
-//                         Timer::after(reco_duration).await;
-//                     }
-//                 }
-//             }
-//             Either::Second(_) => 
-//             {
-//                 control.leave().await;
-//                 defmt::warn!("wifi_reconnect_cycle: Wifi time out! try again ...");
-//             } 
-//         }
-//     }
-//     defmt::info!("wifi_reconnect_cycle: Wifi reconnection success!");
-// }
  
