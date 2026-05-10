@@ -43,7 +43,7 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
         return;
     }
 
-    match onewire.get_resolution().await // This will automatically set the conversion timer to match the resolution. By default: 12 bit 
+    match onewire.get_resolution().await // This will automatically set the conversion timer to match the resolution. By default: 12bit => 750ms
     {
         Ok(res) => defmt::info!("SENSOR_TASK: OneWire Resolution: {:?}", res),
         Err(e)  => defmt::warn!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
@@ -51,7 +51,7 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
     
     loop 
     {   
-        let onewire_temp = onewire.read_async_temp_parasite().await.unwrap_or_else(|e|
+        let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
         {
             defmt::warn!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
             SENSOR_ERRVAL

@@ -73,8 +73,8 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
     {
         match resolution
         {
-            Resolution::R9bit => Duration::from_millis(94),
-            Resolution::R10bit => Duration::from_millis(188),
+            Resolution::R9bit => Duration::from_micros(93_750),   
+            Resolution::R10bit => Duration::from_micros(187_500), 
             Resolution::R11bit => Duration::from_millis(375),
             Resolution::R12bit => Duration::from_millis(750),
         }
@@ -149,14 +149,14 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
         {
             Some(_) => 
             {
-                // Start new communication to match address then ask to measure temp
+                // Start new communication to match skip address then ask to read scratch (temp + config)
                 self.onewire.reset().await;
                 self.onewire.write_bytes(&[Commands::SkipROM as u8, Commands::ReadScratch as u8]).await;  
                 let mut data = [0; 9];
                 self.onewire.read_bytes(&mut data).await;
                 if crc8(&data) == 0  // See: Figure 9. DS18B20 Memory Map; page 8
                 {
-                    //data[0] & data[1] are LSB & MSB or temperature
+                    //data[0] & data[1] are LSB & MSB of temperature
                     //need bit 6 & 5 (see Figure 10. Configuration Register)
                     let resolution       = OneWire::<PIO, SM>::to_resolution(data[2]);
                     self.conversion_time = OneWire::<PIO, SM>::get_conversion_time(resolution);
@@ -176,23 +176,19 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
     {
         match self.device_addr
         {
-            Some(device_addr) => 
+            Some(_) => 
             {
                 // Start new communication to match address then ask to measure temp
                 self.onewire.reset().await;
-                self.onewire.write_bytes(&[Commands::MatchROM as u8]).await;  
-                self.onewire.write_bytes(&device_addr).await;
 
                 // 750 ms delay required for default 12-bit resolution.
                 // pull up so as to feed electricity via the data line and use OneWire internal capacitor
-                self.onewire.write_bytes_pullup(&[Commands::ConvertT as u8], Duration::from_millis(750)).await;
+                self.onewire.write_bytes_pullup(&[Commands::SkipROM as u8, Commands::ConvertT as u8], self.conversion_time).await;
 
                 // Start new communication, match address then ask to read temp
                 self.onewire.reset().await;
-                self.onewire.write_bytes(&[Commands::MatchROM as u8]).await; 
-                self.onewire.write_bytes(&device_addr).await;
-                self.onewire.write_bytes(&[Commands::ReadScratch as u8]).await;
-
+                self.onewire.write_bytes(&[Commands::SkipROM as u8, Commands::ReadScratch as u8]).await;
+ 
                 let mut data = [0; 9];
                 self.onewire.read_bytes(&mut data).await;
                 if crc8(&data) == 0 
@@ -217,13 +213,12 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
                 // Start new communication to match address then ask to measure temp
                 self.onewire.reset().await;
                 self.onewire.write_bytes(&[Commands::SkipROM as u8, Commands::ConvertT as u8]).await;  
-                Timer::after_millis(750).await;
-                
+                Timer::after(self.conversion_time).await;
+ 
                 // Start new communication, match address then ask to read temp
                 self.onewire.reset().await;
-                // self.onewire.write_bytes(&[Commands::MatchROM as u8]).await; 
-                // self.onewire.write_bytes(&device_addr).await;
                 self.onewire.write_bytes(&[Commands::SkipROM as u8, Commands::ReadScratch as u8]).await;
+
 
                 let mut data = [0; 9];
                 self.onewire.read_bytes(&mut data).await;
