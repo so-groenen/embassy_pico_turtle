@@ -33,7 +33,7 @@ use static_cell::StaticCell;
 use embassy_rp::clocks::RoscRng;
 use tinygif::{Gif};
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
-use crate::channels::{DisplayCommandChannel, SensorPubSub,   WifiCommandSignal, WifiStatusPubSub};
+use crate::channels::{DisplayCommandSignal, SensorPubSub,   WifiCommandSignal, WifiStatusPubSub};
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
 use crate::types::{ WifiCommand};
@@ -43,7 +43,7 @@ use {defmt_rtt as _, panic_probe as _};
 
 mod mqtt_task;
 mod wifi_task;
-mod button_task;
+mod ui_task;
 mod sensor_task;  
 mod display_task;
 
@@ -51,11 +51,11 @@ mod display_task;
 use crate::mqtt_task::mqtt_task;
 use crate::sensor_task::sensor_task;
 use crate::wifi_task::{WifiController, wifi_task};
-use crate::button_task::button_task;
+use crate::ui_task::ui_button_task;
  
 
 
-static DISPLAY_COMMANDS:   DisplayCommandChannel = Channel::new();
+static DISPLAY_COMMANDS:   DisplayCommandSignal  = DisplayCommandSignal::new();
 static SENSOR_PUBSUB:  SensorPubSub              = SensorPubSub::new();
 static WIFI_COMMAND_SIGNAL: WifiCommandSignal    = WifiCommandSignal::new();
 static WIFI_STATUS: WifiStatusPubSub             = WifiStatusPubSub::new();
@@ -100,8 +100,7 @@ async fn main(spawner: Spawner)
     let mut rng = RoscRng;
 
 // load gif
-    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../assets/Ferris-240x240.gif")).unwrap();
-
+    let turtle_gif: Gif<Rgb565>   = tinygif::Gif::from_slice(include_bytes!("../assets/blastoise_240x180.gif")).unwrap();
 // Setup sensors:
 
     // On-chip ADC:
@@ -125,7 +124,7 @@ async fn main(spawner: Spawner)
 // SPI LCD-TFT Display:
 
     let mut config   = spi::Config::default();
-    config.frequency = clocks::clk_sys_freq()/4;//155/4 MHz 
+    config.frequency = clocks::clk_sys_freq()/4; //155/4 MHz 
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     
@@ -214,16 +213,20 @@ async fn main(spawner: Spawner)
     let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
     let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
 
-    spawner.spawn(unwrap!(button_task(button, &DISPLAY_COMMANDS)));
+    spawner.spawn(unwrap!(ui_button_task(button, &DISPLAY_COMMANDS)));
     spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
     spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
     spawner.spawn(unwrap!(display_task::display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));
 
     loop
     {
-        Timer::after_secs(30).await;
-        WIFI_COMMAND_SIGNAL.signal(WifiCommand::Disconnect);
-        defmt::warn!("Disconnecting!");
+        Timer::after_secs(15).await;
+        if cfg!(feature = "debug_disconnect")
+        {
+            // For testing purpose
+            WIFI_COMMAND_SIGNAL.signal(WifiCommand::Disconnect);
+            defmt::warn!("Disconnecting!");
+        }
     }
 }
  

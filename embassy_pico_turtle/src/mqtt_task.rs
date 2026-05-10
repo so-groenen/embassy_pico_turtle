@@ -1,8 +1,8 @@
-use core::net::{Ipv4Addr, SocketAddr};
+use core::net::{ SocketAddr};
 
 use embassy_futures::select::Either;
 use embassy_net::{IpAddress, IpEndpoint, Ipv4Address, tcp::{self, client::{TcpClient, TcpClientState, TcpConnection}}};
-use embassy_time::{Duration, Timer};
+use embassy_time::{Timer};
 use embedded_io_async::ErrorKind;
 use embedded_nal_async::TcpConnect;
 use rust_mqtt::{Bytes, buffer::BumpBuffer, client::{Client, MqttError, event::Event, options::{ConnectOptions, PublicationOptions, SubscriptionOptions, TopicReference}}, config::SessionExpiryInterval, types::{MqttBinary, MqttString, TopicName}};
@@ -26,11 +26,7 @@ impl<'a> From<MqttError<'a>> for MqttTaskErrors<'a>
     }
 }
  
-const WIFI_RECO_TIMEOUT: Duration = Duration::from_secs(5);
-const WIFI_RETRY_AFTER:  Duration = Duration::from_secs(5);
-
-// MQTT
-
+ 
 const TOPIC_SENSORS: &str = "api/sensors";
 const TOPIC_QUERIES: &str = "api/queries";
  
@@ -44,11 +40,11 @@ const HOST_PORT: u16     = 1883;
 
 
 
-
-
-
 #[embassy_executor::task]
-pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: SensorSubscriber, mut wifi_status: WifiStatusSub, wifi_commands: &'static WifiCommandSignal)
+pub async fn mqtt_task(stack: embassy_net::Stack<'static>, 
+                       mut sensor_subscriber: SensorSubscriber,
+                       mut wifi_status: WifiStatusSub,
+                       wifi_commands: &'static WifiCommandSignal)
 {
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
  
@@ -66,7 +62,7 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: Senso
         defmt::info!("*MQTT_TASK: stack is up: {}", stack.is_link_up());
         defmt::info!("*MQTT_TASK: config is up: {}", stack.is_config_up());
 
-        if let Err(e) =  mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, &mut subscriber, &mut client_buffer).await
+        if let Err(e) =  mqtt_connection_cycle(&tcp_client, &remote_endpoint, sensor_buffer, &mut sensor_subscriber, &mut client_buffer).await
         {
             match e
             {
@@ -79,7 +75,6 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: Senso
                 MqttTaskErrors::TcpErr(tcp_err) => 
                 {
                     defmt::assert_eq!(tcp_err, tcp::Error::ConnectionReset);
-                    // WIFI_STATUS_SIGNAL.signal(false);
                     defmt::error!("*MQTT_TASK: TCP connection fail: {:?}", tcp_err);
                     defmt::info!("MQTT_TASK: Try Reconnect");
                     wifi_commands.signal(WifiCommand::Disconnect);
@@ -88,7 +83,6 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: Senso
                     while wifi_status.next_message_pure().await != WifiStatus::Connected
                     {
                     }
-
                     stack.wait_link_up().await;
                     stack.wait_config_up().await;
                     defmt::info!("MQTT_TASK: TCP/IP reconnection success!");
@@ -103,11 +97,11 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>, mut subscriber: Senso
 
 
 
- 
+
 async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER_RX,BUFFER_TX>, 
                                     remote_endpoint: &SocketAddr,
                                     sensor_buffer: &'a mut [u8],
-                                    subscriber: &mut SensorSubscriber,
+                                    sensor_subscriber: &mut SensorSubscriber,
                                     client_buffer: &'a mut BumpBuffer<'a>) -> Result<(), MqttTaskErrors<'a>>
 {
     let connection  = match tcp_client.connect(*remote_endpoint).await
@@ -120,7 +114,7 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
         }
     };
 
-    while let Some(_) = subscriber.try_next_message_pure() // We clear all the message when starting a new connection cycle
+    while let Some(_) = sensor_subscriber.try_next_message_pure() // We clear all the message when starting a new connection cycle
     {
     }
     
@@ -168,16 +162,16 @@ async fn mqtt_connection_cycle<'a>(tcp_client: &TcpClient<'a, CLIENT_NUM, BUFFER
 
     loop
     {
-        match embassy_futures::select::select(client.poll(), subscriber.next_message_pure()).await
+        match embassy_futures::select::select(client.poll(), sensor_subscriber.next_message_pure()).await
         {
             Either::First(mqtt_res) => 
             {
                 match mqtt_res 
                 {
-                    Ok(Event::Publish(payload)) => //The server sent a PUBLISH packet.
+                    Ok(Event::Publish(payload)) => //The mqtt broker sent a publish packet.
                     {
                         defmt::info!("Publish received");
-                        let message = str::from_utf8(&payload.message).expect("COuld not convert");
+                        let message = str::from_utf8(&payload.message).expect("Could not convert");
                         defmt::info!("Got: {}", message);
                     }
                     Ok(e)  => defmt::info!("*MQTT_TASK: Other event: {:?}", e),

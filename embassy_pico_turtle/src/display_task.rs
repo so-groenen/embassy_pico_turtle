@@ -15,8 +15,8 @@ use embassy_rp::gpio::{Output};
 use embassy_rp::peripherals::{SPI0};
 use embassy_time::{Timer};
 use tinygif::{FrameIterator, Gif};
-use crate::channels::{DisplayCommandChannel,SensorSubscriber, WifiStatusSub};
-use crate::types::{DisplayCommand, DisplayMode, SensorData, State, WifiStatus};
+use crate::channels::{DisplayCommandSignal,SensorSubscriber, WifiStatusSub};
+use crate::types::{DisplayCommand, DisplayMode, SensorData, DisplayState, WifiStatus};
 use {defmt_rtt as _, panic_probe as _};
 
   
@@ -28,7 +28,8 @@ pub const DISPLAY_WIDTH:  usize = 240;
 pub const DISPLAY_HEIGHT: usize = 240;
 
 const FB_WIDTH:  usize = 240;
-const FB_HEIGHT: usize = 240;
+const FB_HEIGHT: usize = 180;
+ 
 
 const FONT_DEFAULT: &ROMFont = &fonts::VGA2_BOLD_16X32;
 const FONT_MEDIUM: &ROMFont  = &fonts::VGA1_16X16;
@@ -44,7 +45,7 @@ const WARN_COLOR:  u16       = colors::YELLOW;
 const LOG_FONT: &ROMFont     = &fonts::VGA2_8X16;
 
 #[embassy_executor::task]
-pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static DisplayCommandChannel, mut wifi_status_sub: WifiStatusSub) 
+pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static DisplayCommandSignal, mut wifi_status_sub: WifiStatusSub) 
 {
     display.fill(BG_COLOR).await.expect("Could not fill display");
 
@@ -74,10 +75,10 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
 
 
     // wait for the first command!
-    let mut current_mode = match commands.receive().await
+    let mut current_mode = match commands.wait().await
     {
         DisplayCommand::Next(mode) => mode,
-        _                          => DisplayMode::Gif(State::OnEnter),
+        _                          => DisplayMode::Gif(DisplayState::OnEnter),
     };
 
     // Init gif iterator:
@@ -92,7 +93,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
         {
             DisplayMode::Sleeping => 
             {
-                match commands.receive().await // Wait for button press, which will send new state
+                match commands.wait().await // Wait for button press, which will send new state
                 {
                     DisplayCommand::WakeUp(new_mode) => 
                     {
@@ -108,13 +109,13 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
             {
                 match state
                 {
-                    State::OnEnter =>
+                    DisplayState::OnEnter =>
                     {
                         frame_it     = make_frame_it(current_mode); // restart the gif animation by creating new iterator
                         current_mode = current_mode.play();
 
                     }
-                    State::Play => 
+                    DisplayState::Play => 
                     {
                         match frame_it.next()
                         {
@@ -123,7 +124,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                                 frame.draw(&mut fb_gif).expect("Could not draw on framebuffer");
                                 display.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.expect("Could draw framebuffer on display");
                                 
-                                if let Ok(cmd) = commands.try_receive()
+                                if let Some(cmd) = commands.try_take()
                                 {
                                     current_mode = handle_display_mode(cmd, &mut display).await
                                 }
@@ -138,7 +139,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
             {
                 match state
                 {
-                    State::OnEnter =>
+                    DisplayState::OnEnter =>
                     {
                         display.draw_text(10, line_def(0), "Ext. sensors:",    FONT_DEFAULT, colors::RED, BG_COLOR).await.expect("Could not draw text");
                         current_mode = current_mode.play();
@@ -155,7 +156,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             latest_wifi_status = wifi_status;
                         }
                     }
-                    State::Play => 
+                    DisplayState::Play => 
                     {
                         if let Some(sensor_data) = &latest_sensor_data
                         {
@@ -191,7 +192,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             display.draw_text(10 + x_wifi, line_def(4) + line_small(2), &buff_wifi, FONT_SMALL,   wifi_color,   BG_COLOR).await.expect("Could not draw text");
                         }
                         
-                        let wifi_cmd_futur = select::select(wifi_status_sub.next_message_pure(),commands.receive());
+                        let wifi_cmd_futur = select::select(wifi_status_sub.next_message_pure(),commands.wait());
 
                         match select::select(get_latest_msg(&mut subscriber), wifi_cmd_futur).await
                         {

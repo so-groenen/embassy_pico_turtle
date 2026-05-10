@@ -2,7 +2,7 @@ use embassy_rp::peripherals::{I2C0, PIO1};
 use embassy_time::{Duration, Instant, Timer};
 use num_traits::float::FloatCore;
 
-use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::OneWire, types::SensorData};
+use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::{Resolution, OneWire}, types::SensorData};
 
 
 const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
@@ -42,10 +42,16 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
         defmt::error!("*SENSOR_TASK: Probe disconnected: {:?}", e);
         return;
     }
+
+    match onewire.get_resolution().await // This will automatically set the conversion timer to match the resolution. By default: 12 bit 
+    {
+        Ok(res) => defmt::info!("SENSOR_TASK: OneWire Resolution: {:?}", res),
+        Err(e)  => defmt::warn!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
+    }
     
     loop 
     {   
-        let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
+        let onewire_temp = onewire.read_async_temp_parasite().await.unwrap_or_else(|e|
         {
             defmt::warn!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
             SENSOR_ERRVAL

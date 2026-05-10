@@ -1,6 +1,9 @@
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, channel::Channel, pubsub::{PubSubChannel, Publisher, Subscriber}, signal::Signal};
+use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, pubsub::{PubSubChannel, Publisher, Subscriber}, signal::Signal};
 
 use crate::{types::{SensorData, WifiStatus, WifiCommand,DisplayCommand}};
+
+
+// This file contails inter-task communications channels: PublishSubscribe channels & Signals (non-buffering channel)
 
 // WifiStatus: Commands Signal and Status PubSub
 const WIFI_SUB: usize = 2;
@@ -17,11 +20,10 @@ pub type WifiCommandSignal = Signal<ThreadModeRawMutex, WifiCommand>;
 const MAX_SUB: usize     = 2;
 const MAX_PUB: usize     = 1;
 const MAX_CAP: usize     = 4;
-const MAX_COMMAND: usize = 16;
 
 pub type SensorPubSub        = PubSubChannel<ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
 pub type SensorSubscriber    = Subscriber<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
 pub type SensorPublisher     = Publisher<'static,ThreadModeRawMutex, SensorData, MAX_CAP, MAX_SUB,MAX_PUB>;
 
 // Display Commands:
-pub type DisplayCommandChannel     = Channel<ThreadModeRawMutex, DisplayCommand, MAX_COMMAND>;
+pub type DisplayCommandSignal   = Signal<ThreadModeRawMutex, DisplayCommand>;

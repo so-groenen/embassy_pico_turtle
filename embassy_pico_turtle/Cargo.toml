@@ -12,6 +12,7 @@ publish = false
 default = ["use-config-file"]
 use-config-file = []
 defmt = []
+debug_disconnect = []
 
 [dependencies]
 embassy-embedded-hal = { version = "0.6.0",  features = ["defmt"] }

@@ -3,6 +3,14 @@ use heapless::{String, format};
 use serde::{Deserialize, Serialize};
 use defmt;
 
+// This files contains:
+// * Sensor data struct
+// * Display enums: states (OnEnter/play), modes (Gif/Sensor/sleeping) and commands(WakeUp/Next/Sleep)
+// * Wifi enums: status & commands
+
+
+
+// Sensor data structs
 
 #[derive(Serialize, Deserialize, Clone, defmt::Format)]
 pub struct SensorData
@@ -30,9 +38,9 @@ impl SensorData
     }
 }
 
-
+// Display states, modes & commands
 #[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
-pub enum State
+pub enum DisplayState
 {
     OnEnter,
     Play,
@@ -41,8 +49,8 @@ pub enum State
 #[derive(Clone, Copy, Debug, defmt::Format, PartialEq)]
 pub enum DisplayMode
 {
-    Gif(State),
-    SensorText(State),
+    Gif(DisplayState),
+    SensorText(DisplayState),
     Sleeping,
 }
 
@@ -60,8 +68,8 @@ impl DisplayMode {
     {
         match self
         {
-            DisplayMode::Gif(_)        =>  DisplayMode::Gif(State::Play),
-            DisplayMode::SensorText(_) =>  DisplayMode::SensorText(State::Play),
+            DisplayMode::Gif(_)        =>  DisplayMode::Gif(DisplayState::Play),
+            DisplayMode::SensorText(_) =>  DisplayMode::SensorText(DisplayState::Play),
             DisplayMode::Sleeping      =>  DisplayMode::Sleeping, // !!!!
         }
     }
@@ -76,7 +84,7 @@ pub enum DisplayCommand
     WakeUp(DisplayMode)
 }  
 
-
+// Wifi States & Commands
 
 #[derive(Clone, Copy, defmt::Format, PartialEq, Debug)]
 pub enum WifiStatus
