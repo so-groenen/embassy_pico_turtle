@@ -129,7 +129,11 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                                     current_mode = handle_display_mode(cmd, &mut display).await
                                 }
                             }
-                            None => {frame_it = make_frame_it(current_mode)}
+                            None => 
+                            {
+                                frame_it = make_frame_it(current_mode);
+                                continue;
+                            }
                         }
                     }
                 }

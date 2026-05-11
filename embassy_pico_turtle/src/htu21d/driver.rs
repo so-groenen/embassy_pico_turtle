@@ -16,6 +16,8 @@ enum Commands
 {
     TriggerTempHold  = 0xE3,
     TriggerHmdtyHold = 0xE5,
+    WriteUserRegister = 0xE6,
+    ReadUserRegister = 0xE7,
     SoftReset        = 0xFE,
 }
 
@@ -78,6 +80,7 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     {
         self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerHmdtyHold as u8], &mut self.buff).await?;
 
+
         if is_crc8_valid(&self.buff)
         {
             let s_hmdty = ((self.buff[1] & !STATUS_MASK) as u16) | ((self.buff[0] as u16) << 8);
@@ -87,7 +90,7 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     }
 }
 
-
+#[inline(always)]
 fn is_crc8_valid(data: &[u8; 3]) -> bool 
 {
     // data[0] & data[1] contains temperature MSB&LSB

@@ -110,7 +110,15 @@ async fn main(spawner: Spawner)
     // I2C Humidity & Temp sensor (HTU21D-F):
     let sda   = p.PIN_16;
     let scl   = p.PIN_17;
-    let i2c   = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c::Config::default());
+
+    let mut i2c_config    = i2c::Config::default();
+    i2c_config.frequency  = 100_000;//Hz (standard mode)
+    i2c_config.scl_pullup = false; //Breakout already has them
+    i2c_config.sda_pullup = false; //Breakout already has them
+
+    let i2c   = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c_config);
+
+
     let htu21 = Htu21d::new(i2c);
 
     // OneWire in parasite mode (drawing from data & using capacitor), using PIO State Machine 
@@ -118,13 +126,13 @@ async fn main(spawner: Spawner)
     let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
 
 // Button:
-    let button     = Input::new(p.PIN_15, gpio::Pull::Up);
+    let button   = Input::new(p.PIN_15, gpio::Pull::Up);
 
 
 // SPI LCD-TFT Display:
 
     let mut config   = spi::Config::default();
-    config.frequency = clocks::clk_sys_freq()/4; //155/4 MHz 
+    config.frequency = clocks::clk_sys_freq()/8; //155/4 MHz 
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     

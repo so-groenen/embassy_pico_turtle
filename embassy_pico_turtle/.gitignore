@@ -2,3 +2,5 @@ config.rs
 garbage
 target
 *.lock
+
+src/bin/st7789
