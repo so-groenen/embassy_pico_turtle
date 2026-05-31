@@ -2,4 +2,7 @@
 	(version 7)
 	(lib (name "RP2350_60QFN_minimal") (type "KiCad") (uri "/home/so/Desktop/programming/raspberry_pi_pico_2w/GITHUB_PROJECTS/mqtt_pico_turtle/hardware/embassy_turtle/RP2350_60QFN_minimal.pretty") (options "") (descr ""))
 	(lib (name "RP2350_60QFN_minimal") (type "KiCad") (uri "/home/so/Desktop/programming/raspberry_pi_pico_2w/GITHUB_PROJECTS/mqtt_pico_turtle/hardware/embassy_turtle/RP2350_60QFN_minimal.pretty") (options "") (descr ""))
+	(lib (name "SparkFun-Resistor") (type "KiCad") (uri "/home/so/Desktop/programming/raspberry_pi_pico_2w/GITHUB_PROJECTS/mqtt_pico_turtle/hardware/embassy_turtle/SparkFun-Resistor.pretty") (options "") (descr ""))
+	(lib (name "SparkFun-Resistor") (type "KiCad") (uri "/home/so/Desktop/programming/raspberry_pi_pico_2w/GITHUB_PROJECTS/mqtt_pico_turtle/hardware/embassy_turtle/SparkFun-Resistor.pretty") (options "") (descr ""))
+	(lib (name "rm2") (type "KiCad") (uri "${KIPRJMOD}/rm2.pretty") (options "") (descr ""))
 )

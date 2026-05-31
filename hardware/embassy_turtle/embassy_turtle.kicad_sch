@@ -3196,6 +3196,105 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Mechanical:MountingHole"
+			(pin_names
+				(offset 1.016)
+			)
+			(exclude_from_sim no)
+			(in_bom no)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "H"
+				(at 0 5.08 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "MountingHole"
+				(at 0 3.175 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Mounting Hole without connection"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "mounting hole"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "MountingHole*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "MountingHole_0_1"
+				(circle
+					(center 0 0)
+					(radius 1.27)
+					(stroke
+						(width 1.27)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "Mechanical:MountingHole_Pad"
 			(pin_numbers
 				(hide yes)
@@ -3319,14 +3418,14 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Memory_Flash:W25Q128JVS"
+		(symbol "Memory_Flash:W25Q32JVSS"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "U"
-				(at -8.89 8.89 0)
+				(at -6.35 11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -3335,8 +3434,8 @@
 					)
 				)
 			)
-			(property "Value" "W25Q128JVS"
-				(at 7.62 8.89 0)
+			(property "Value" "W25Q32JVSS"
+				(at 7.62 11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -3345,7 +3444,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Package_SO:SOIC-8_5.23x5.23mm_P1.27mm"
+			(property "Footprint" "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3356,7 +3455,7 @@
 					)
 				)
 			)
-			(property "Datasheet" "http://www.winbond.com/resource-files/w25q128jv_dtr%20revc%2003272018%20plus.pdf"
+			(property "Datasheet" "http://www.winbond.com/resource-files/w25q32jv%20revg%2003272018%20plus.pdf"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3367,7 +3466,7 @@
 					)
 				)
 			)
-			(property "Description" "128Mb Serial Flash Memory, Standard/Dual/Quad SPI, SOIC-8"
+			(property "Description" "32Mbit / 4MiB Serial Flash Memory, Standard/Dual/Quad SPI, 2.7-3.6V, SOIC-8 (208 mil)"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3378,7 +3477,7 @@
 					)
 				)
 			)
-			(property "ki_keywords" "flash memory SPI QPI DTR"
+			(property "ki_keywords" "flash memory SPI"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3389,7 +3488,7 @@
 					)
 				)
 			)
-			(property "ki_fp_filters" "SOIC*5.23x5.23mm*P1.27mm*"
+			(property "ki_fp_filters" "*SOIC*5.3x5.3mm*P1.27mm*"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3400,10 +3499,10 @@
 					)
 				)
 			)
-			(symbol "W25Q128JVS_0_1"
+			(symbol "W25Q32JVSS_0_1"
 				(rectangle
-					(start -10.16 7.62)
-					(end 10.16 -7.62)
+					(start -7.62 10.16)
+					(end 10.16 -10.16)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -3413,9 +3512,9 @@
 					)
 				)
 			)
-			(symbol "W25Q128JVS_1_1"
+			(symbol "W25Q32JVSS_1_1"
 				(pin input line
-					(at -12.7 2.54 0)
+					(at -10.16 7.62 0)
 					(length 2.54)
 					(name "~{CS}"
 						(effects
@@ -3433,9 +3532,9 @@
 					)
 				)
 				(pin bidirectional line
-					(at 12.7 2.54 180)
+					(at -10.16 0 0)
 					(length 2.54)
-					(name "DO(IO1)"
+					(name "DO/IO_{1}"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3451,9 +3550,9 @@
 					)
 				)
 				(pin bidirectional line
-					(at 12.7 -2.54 180)
+					(at -10.16 -2.54 0)
 					(length 2.54)
-					(name "IO2"
+					(name "~{WP}/IO_{2}"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3469,7 +3568,7 @@
 					)
 				)
 				(pin power_in line
-					(at 0 -10.16 90)
+					(at 0 -12.7 90)
 					(length 2.54)
 					(name "GND"
 						(effects
@@ -3487,9 +3586,9 @@
 					)
 				)
 				(pin bidirectional line
-					(at 12.7 5.08 180)
+					(at -10.16 2.54 0)
 					(length 2.54)
-					(name "DI(IO0)"
+					(name "DI/IO_{0}"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3505,7 +3604,7 @@
 					)
 				)
 				(pin input line
-					(at -12.7 -2.54 0)
+					(at -10.16 5.08 0)
 					(length 2.54)
 					(name "CLK"
 						(effects
@@ -3523,9 +3622,9 @@
 					)
 				)
 				(pin bidirectional line
-					(at 12.7 -5.08 180)
+					(at -10.16 -5.08 0)
 					(length 2.54)
-					(name "IO3"
+					(name "~{HOLD}/~{RESET}/IO_{3}"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3541,7 +3640,7 @@
 					)
 				)
 				(pin power_in line
-					(at 0 10.16 270)
+					(at 0 12.7 270)
 					(length 2.54)
 					(name "VCC"
 						(effects
@@ -5375,10 +5474,6 @@
 		(uuid "05466a1d-9979-4ec9-bdad-7ec89d9e619c")
 	)
 	(no_connect
-		(at 248.92 173.99)
-		(uuid "0c79afeb-ed4d-4b5d-b4ca-bf591ac5509a")
-	)
-	(no_connect
 		(at 248.92 227.33)
 		(uuid "1e708195-a40f-4419-b3ac-5495107514f4")
 	)
@@ -5457,6 +5552,16 @@
 	(no_connect
 		(at 248.92 242.57)
 		(uuid "f33d0591-31fe-4231-925d-a115a762c5ae")
+	)
+	(wire
+		(pts
+			(xy 85.09 86.36) (xy 85.09 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "00093e72-4f4a-47c5-b45e-5d0445dfa568")
 	)
 	(wire
 		(pts
@@ -5650,16 +5755,6 @@
 	)
 	(wire
 		(pts
-			(xy 57.15 71.12) (xy 72.39 71.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "119c5d28-e9c0-435a-86f8-230ba249c0a2")
-	)
-	(wire
-		(pts
 			(xy 233.68 123.19) (xy 242.57 123.19)
 		)
 		(stroke
@@ -5768,16 +5863,6 @@
 		)
 		(uuid "21e4749e-b904-4ca1-a2f7-6adf1beb95d9")
 	)
-	(wire
-		(pts
-			(xy 97.79 63.5) (xy 114.3 63.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "230ea012-ffc4-45c6-9d0f-35dba7e0eab5")
-	)
 	(polyline
 		(pts
 			(xy 119.38 193.04) (xy 22.86 193.04)
@@ -5787,16 +5872,6 @@
 			(type default)
 		)
 		(uuid "232a4b48-345d-4389-a305-b626aa8dc3b7")
-	)
-	(wire
-		(pts
-			(xy 97.79 66.04) (xy 114.3 66.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "23c5b5bd-b08b-4a47-87a9-0420bf52fec6")
 	)
 	(wire
 		(pts
@@ -5817,6 +5892,16 @@
 			(type default)
 		)
 		(uuid "25d87458-ada1-4577-a8a0-cb50424af888")
+	)
+	(wire
+		(pts
+			(xy 58.42 68.58) (xy 74.93 68.58)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "267674cd-f792-43f8-a49c-e90f7996536e")
 	)
 	(wire
 		(pts
@@ -5940,16 +6025,6 @@
 	)
 	(wire
 		(pts
-			(xy 33.02 209.55) (xy 63.5 209.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "35cada16-3a72-45ad-b1e5-5adfc214b53d")
-	)
-	(wire
-		(pts
 			(xy 299.72 124.46) (xy 299.72 123.19)
 		)
 		(stroke
@@ -6027,16 +6102,6 @@
 			(type default)
 		)
 		(uuid "3e7d9f37-6b82-48fa-9e55-b706c151d624")
-	)
-	(wire
-		(pts
-			(xy 85.09 78.74) (xy 85.09 80.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3f829ec3-5813-4c29-aac4-30d0269d34a1")
 	)
 	(wire
 		(pts
@@ -6670,16 +6735,6 @@
 	)
 	(wire
 		(pts
-			(xy 97.79 71.12) (xy 114.3 71.12)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "87079e41-ab6e-41f4-8ad7-d0a610eb6821")
-	)
-	(wire
-		(pts
 			(xy 288.29 132.08) (xy 288.29 134.62)
 		)
 		(stroke
@@ -6697,6 +6752,16 @@
 			(type default)
 		)
 		(uuid "8a1711aa-0c8a-4008-8af2-8293ee59dea8")
+	)
+	(wire
+		(pts
+			(xy 248.92 173.99) (xy 261.62 173.99)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8c219ec6-fa88-444f-a895-4bd17a89f3b6")
 	)
 	(wire
 		(pts
@@ -6750,7 +6815,7 @@
 	)
 	(wire
 		(pts
-			(xy 69.85 66.04) (xy 72.39 66.04)
+			(xy 69.85 66.04) (xy 74.93 66.04)
 		)
 		(stroke
 			(width 0)
@@ -6838,6 +6903,16 @@
 		)
 		(uuid "97e8d0e3-7a55-4e85-b638-686c7a2345b8")
 	)
+	(wire
+		(pts
+			(xy 74.93 76.2) (xy 58.42 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9823f3f2-c72a-4c09-a967-eeb6e04a1e0f")
+	)
 	(polyline
 		(pts
 			(xy 284.48 107.95) (xy 398.78 107.95)
@@ -6866,7 +6941,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "9b387529-0f10-4cb2-9151-cceaead5bafd")
+		(uuid "9a1edcdd-9391-4d2f-9139-261a5e678d74")
 	)
 	(wire
 		(pts
@@ -6877,6 +6952,16 @@
 			(type default)
 		)
 		(uuid "9c69d580-c656-48dd-8ff8-50f3ae90ef9b")
+	)
+	(wire
+		(pts
+			(xy 33.02 209.55) (xy 63.5 209.55)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9c8df8b3-a4ac-4df2-b2d2-ecc9ba99d435")
 	)
 	(wire
 		(pts
@@ -6917,6 +7002,16 @@
 			(type default)
 		)
 		(uuid "a1ad2090-db54-42eb-ae6a-240c1bf3075c")
+	)
+	(wire
+		(pts
+			(xy 74.93 73.66) (xy 58.42 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a28ee24b-fc38-45fb-adbe-9a490cc285d4")
 	)
 	(wire
 		(pts
@@ -7140,16 +7235,6 @@
 	)
 	(wire
 		(pts
-			(xy 85.09 237.49) (xy 85.09 245.11)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bba6142d-738f-4ac2-8039-a1592f2894a2")
-	)
-	(wire
-		(pts
 			(xy 161.29 172.72) (xy 161.29 165.1)
 		)
 		(stroke
@@ -7177,16 +7262,6 @@
 			(type default)
 		)
 		(uuid "bcda0a5e-1257-4dd1-a985-ad63e1beaddb")
-	)
-	(wire
-		(pts
-			(xy 97.79 73.66) (xy 114.3 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bd817521-f579-4bb8-bd26-38ef5c907cd2")
 	)
 	(wire
 		(pts
@@ -7280,6 +7355,16 @@
 	)
 	(wire
 		(pts
+			(xy 74.93 71.12) (xy 58.42 71.12)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c6830927-6a22-42b1-b0e8-183002c5e3ec")
+	)
+	(wire
+		(pts
 			(xy 138.43 177.8) (xy 185.42 177.8)
 		)
 		(stroke
@@ -7347,6 +7432,16 @@
 			(type default)
 		)
 		(uuid "d2cec637-bce2-43ad-82fa-44dd2f90b107")
+	)
+	(wire
+		(pts
+			(xy 74.93 78.74) (xy 58.42 78.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d48831eb-b1e9-448d-a817-b257683498fc")
 	)
 	(wire
 		(pts
@@ -7570,7 +7665,7 @@
 	)
 	(wire
 		(pts
-			(xy 85.09 45.72) (xy 85.09 58.42)
+			(xy 85.09 45.72) (xy 85.09 60.96)
 		)
 		(stroke
 			(width 0)
@@ -7760,6 +7855,16 @@
 	)
 	(wire
 		(pts
+			(xy 85.09 237.49) (xy 85.09 245.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f98f3fd8-f56c-44f1-820e-b4637d389150")
+	)
+	(wire
+		(pts
 			(xy 185.42 124.46) (xy 185.42 123.19)
 		)
 		(stroke
@@ -7818,6 +7923,16 @@
 		)
 		(uuid "fede4c47-0a5c-49ee-9567-7a6eb33bc7d9")
 	)
+	(label "QSPI_SCLK"
+		(at 58.42 68.58 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "0aebebfe-4ab4-41eb-89f1-cf6fe0073f43")
+	)
 	(label "SWCLK"
 		(at 334.01 200.66 0)
 		(effects
@@ -7837,16 +7952,6 @@
 			(justify left bottom)
 		)
 		(uuid "12b76ec5-9d9e-4d75-87fd-25667205da9e")
-	)
-	(label "QSPI_SD2"
-		(at 114.3 71.12 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "185a6669-8f77-4c66-a1c5-78a0163a2d01")
 	)
 	(label "QSPI_SD3"
 		(at 172.72 196.85 0)
@@ -7878,15 +7983,15 @@
 		)
 		(uuid "1bb0065e-7953-4bfa-b712-1147eaabc6f3")
 	)
-	(label "QSPI_SCLK"
-		(at 57.15 71.12 0)
+	(label "GPIO0"
+		(at 261.62 173.99 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left bottom)
+			(justify right bottom)
 		)
-		(uuid "1dba2495-dfca-4b74-ab44-053d084097b9")
+		(uuid "1f6efb88-64aa-412e-af1e-d52fe4c85b02")
 	)
 	(label "XIN"
 		(at 172.72 209.55 0)
@@ -7917,16 +8022,6 @@
 			(justify left bottom)
 		)
 		(uuid "3398eeec-83bd-4408-a065-154a7f6b0038")
-	)
-	(label "QSPI_SD3"
-		(at 114.3 73.66 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "36fccee5-6b97-4b35-a6a8-b7bbff111d4f")
 	)
 	(label "XIN"
 		(at 80.01 124.46 180)
@@ -7989,7 +8084,7 @@
 		(uuid "4b2945ec-f6da-47f7-a993-64b8364f6142")
 	)
 	(label "WRL_DAT"
-		(at 34.29 214.63 0)
+		(at 33.02 214.63 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -8019,7 +8114,7 @@
 		(uuid "50f6df67-108c-4dc4-ac7a-30cd70d13b08")
 	)
 	(label "WRL_ON"
-		(at 85.09 242.57 0)
+		(at 85.09 245.11 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -8039,7 +8134,7 @@
 		(uuid "5bd50749-cc9b-4ba4-842f-1f7230d9afcd")
 	)
 	(label "WRL_CLK"
-		(at 34.29 209.55 0)
+		(at 33.02 209.55 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -8068,6 +8163,16 @@
 		)
 		(uuid "729a3e17-35bd-48a9-8efd-0d5ebfd2cba6")
 	)
+	(label "QSPI_SD0"
+		(at 58.42 71.12 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "732b5d2e-1906-4ca9-94e9-4d3381086784")
+	)
 	(label "XOUT"
 		(at 172.72 214.63 0)
 		(effects
@@ -8077,6 +8182,16 @@
 			(justify left bottom)
 		)
 		(uuid "79f4754e-04e9-42c5-a430-d3db1b1f9948")
+	)
+	(label "QSPI_SD2"
+		(at 58.42 76.2 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "7a925015-414c-4e6c-8dfe-123116c90ad5")
 	)
 	(label "UI_BTN"
 		(at 261.62 212.09 180)
@@ -8118,6 +8233,16 @@
 		)
 		(uuid "8e800eaa-431c-4b28-82f8-bb0ec84b7a73")
 	)
+	(label "QSPI_SD3"
+		(at 58.42 78.74 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "92b124a1-b663-4b25-ba7d-0d54aef2684c")
+	)
 	(label "1WIRE_DAT"
 		(at 295.91 40.64 0)
 		(effects
@@ -8128,16 +8253,6 @@
 		)
 		(uuid "9a7580c5-f6ee-40da-b0c2-0c0080a632d6")
 	)
-	(label "QSPI_SD1"
-		(at 114.3 66.04 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "9fc05efd-1990-4011-bd56-f9056ac3b08f")
-	)
 	(label "SPI_BL"
 		(at 261.62 184.15 180)
 		(effects
@@ -8147,6 +8262,16 @@
 			(justify right bottom)
 		)
 		(uuid "a0ead1a1-ce86-4203-93dd-7dd0de223552")
+	)
+	(label "QSPI_SD1"
+		(at 58.42 73.66 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "a1e2562a-f35a-4bc6-bf16-201092aded78")
 	)
 	(label "I2C_SDA"
 		(at 312.42 85.09 0)
@@ -8247,16 +8372,6 @@
 			(justify left bottom)
 		)
 		(uuid "c41e8dea-d9c7-4802-af78-71af4b296b08")
-	)
-	(label "QSPI_SD0"
-		(at 114.3 63.5 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "c5649718-bb55-439d-aee2-91eda59b95d5")
 	)
 	(label "USB_D-"
 		(at 281.94 166.37 180)
@@ -8520,6 +8635,82 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "#PWR029")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 361.95 147.32 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "11407758-29d3-43d6-908d-c2e8091b8f4d")
+		(property "Reference" "H5"
+			(at 364.49 146.0499 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 364.49 148.5899 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_4.3mm_M4"
+			(at 361.95 147.32 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 361.95 147.32 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 361.95 147.32 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "H5")
 					(unit 1)
 				)
 			)
@@ -8869,7 +9060,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+		(property "Footprint" "SparkFun-Resistor:R_0402_1005Metric"
 			(at 58.42 245.618 90)
 			(hide yes)
 			(show_name no)
@@ -8880,7 +9071,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf"
 			(at 58.42 243.84 0)
 			(hide yes)
 			(show_name no)
@@ -9164,82 +9355,6 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "L1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 85.09 80.01 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "350ffe7a-7825-4b64-8242-7245dc3abf39")
-		(property "Reference" "#PWR09"
-			(at 85.09 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 81.28 81.28 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 85.09 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 85.09 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 85.09 80.01 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "acb840a4-b712-40c9-b62a-2ccf77464474")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "#PWR09")
 					(unit 1)
 				)
 			)
@@ -10362,6 +10477,182 @@
 		)
 	)
 	(symbol
+		(lib_id "Memory_Flash:W25Q32JVSS")
+		(at 85.09 73.66 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "53f5755c-b0a3-4fc2-a9eb-2906a0adaa6b")
+		(property "Reference" "U3"
+			(at 96.52 72.3899 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "W25Q32JVSS"
+			(at 96.52 74.9299 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 85.09 73.66 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.winbond.com/resource-files/w25q32jv%20revg%2003272018%20plus.pdf"
+			(at 85.09 73.66 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "32Mbit / 4MiB Serial Flash Memory, Standard/Dual/Quad SPI, 2.7-3.6V, SOIC-8 (208 mil)"
+			(at 85.09 73.66 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "8"
+			(uuid "0200eb8a-0d29-416b-8545-aab0b3fe0b2a")
+		)
+		(pin "2"
+			(uuid "3e357ecc-becf-4dd6-9823-7c1ba21c39be")
+		)
+		(pin "1"
+			(uuid "5b36c71d-0663-4823-a75b-872420c70f42")
+		)
+		(pin "4"
+			(uuid "181fbbc4-551c-43b1-9e63-4fae19218790")
+		)
+		(pin "5"
+			(uuid "90681fc4-58de-41e5-8c60-02cae332b654")
+		)
+		(pin "6"
+			(uuid "d21c2909-911c-4512-b8bb-b0040e4ecda0")
+		)
+		(pin "3"
+			(uuid "2b62e070-2d18-4ab0-b8f0-328e0175be56")
+		)
+		(pin "7"
+			(uuid "78653c40-6231-40bb-a5bb-a0a968db655d")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "U3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 85.09 87.63 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5ea71f45-21c8-4b70-bbc3-6f274be12486")
+		(property "Reference" "#PWR09"
+			(at 85.09 93.98 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 81.28 88.9 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 85.09 87.63 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 85.09 87.63 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 85.09 87.63 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "a249b421-c2f9-4cf1-afd2-91423f6e5750")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "#PWR09")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:C")
 		(at 172.72 157.48 0)
 		(unit 1)
@@ -10513,83 +10804,6 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "#PWR015")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 33.02 209.55 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "6133c826-a528-4cc6-b23e-9113af1d360e")
-		(property "Reference" "TP4"
-			(at 29.718 207.772 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "TestPoint"
-			(at 29.718 207.01 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Connector_Wire:SolderWirePad_1x01_SMD_2x4mm"
-			(at 33.02 204.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 33.02 204.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "test point"
-			(at 33.02 209.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "830a36e2-8469-43c3-b3a5-63454492eb21")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "TP4")
 					(unit 1)
 				)
 			)
@@ -11723,6 +11937,82 @@
 		)
 	)
 	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 361.95 142.24 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "92e89ae2-845b-45de-a72d-2c67cadc0233")
+		(property "Reference" "H4"
+			(at 364.49 140.9699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 364.49 143.5099 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_4.3mm_M4"
+			(at 361.95 142.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 361.95 142.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 361.95 142.24 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "H4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Mechanical:MountingHole_Pad")
 		(at 373.38 87.63 270)
 		(unit 1)
@@ -11833,7 +12123,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+		(property "Footprint" "SparkFun-Resistor:R_0402_1005Metric"
 			(at 53.34 225.298 90)
 			(hide yes)
 			(show_name no)
@@ -11844,7 +12134,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf"
 			(at 53.34 223.52 0)
 			(hide yes)
 			(show_name no)
@@ -13278,85 +13568,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 85.09 245.11 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "bb359458-ede2-4b4a-b229-c642743e4717")
-		(property "Reference" "TP1"
-			(at 84.328 250.952 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "TestPoint"
-			(at 87.63 249.6819 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Connector_Wire:SolderWirePad_1x01_SMD_2x4mm"
-			(at 80.01 245.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 80.01 245.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "test point"
-			(at 85.09 245.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "ecdf0cbd-293c-4316-89e4-f0024569f692")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "TP1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:C")
 		(at 276.86 128.27 0)
 		(unit 1)
@@ -13673,38 +13884,41 @@
 		)
 	)
 	(symbol
-		(lib_id "Memory_Flash:W25Q128JVS")
-		(at 85.09 68.58 0)
+		(lib_id "Mechanical:MountingHole")
+		(at 361.95 152.4 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(uuid "c6beb1fd-c4e9-4c1e-97cc-9e9ad43f9e98")
-		(property "Reference" "U3"
-			(at 76.2 58.42 0)
+		(fields_autoplaced yes)
+		(uuid "c3e2ba1b-2c4c-455d-8531-7894698d0105")
+		(property "Reference" "H6"
+			(at 364.49 151.1299 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "W25Q32JVS"
-			(at 92.71 78.74 0)
+		(property "Value" "MountingHole"
+			(at 364.49 153.6699 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Package_SON:WSON-8-1EP_6x5mm_P1.27mm_EP3.4x4.3mm"
-			(at 85.09 68.58 0)
+		(property "Footprint" "MountingHole:MountingHole_4.3mm_M4"
+			(at 361.95 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13714,8 +13928,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.winbond.com/resource-files/w25q32jv%20revg%2003272018%20plus.pdf"
-			(at 85.09 68.58 0)
+		(property "Datasheet" ""
+			(at 361.95 152.4 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13725,8 +13939,9 @@
 				)
 			)
 		)
-		(property "Description" ""
-			(at 85.09 68.58 0)
+		(property "Description" "Mounting Hole without connection"
+			(at 361.95 152.4 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -13734,35 +13949,11 @@
 					(size 1.27 1.27)
 				)
 			)
-		)
-		(pin "1"
-			(uuid "acad108c-b25e-45f8-b2e4-7bd4d23cf164")
-		)
-		(pin "2"
-			(uuid "861e2256-e4b9-48ff-9e9d-bcda99ce4000")
-		)
-		(pin "3"
-			(uuid "eff34ac8-cd41-4eab-a22b-728fc5a2ba79")
-		)
-		(pin "4"
-			(uuid "9dcb7789-ade3-45a7-95cc-16ac0fd59024")
-		)
-		(pin "5"
-			(uuid "fd76fe5b-d9a0-49d9-a2d7-e28215dcd371")
-		)
-		(pin "6"
-			(uuid "29c51bf7-a621-48c8-9a1a-f937c4707b7f")
-		)
-		(pin "7"
-			(uuid "d5b41304-527e-4cc6-8e54-55c370b8f608")
-		)
-		(pin "8"
-			(uuid "19a0d9c5-c41b-4672-9dd1-8c95517870eb")
 		)
 		(instances
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "U3")
+					(reference "H6")
 					(unit 1)
 				)
 			)
@@ -14313,85 +14504,6 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "#PWR036")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 67.31 238.76 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "d2ea4b0f-d342-4d38-ac3b-aa57958f1a40")
-		(property "Reference" "TP2"
-			(at 58.166 238.252 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "TestPoint"
-			(at 62.7381 241.3 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Connector_Wire:SolderWirePad_1x01_SMD_2x4mm"
-			(at 67.31 233.68 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 67.31 233.68 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "test point"
-			(at 67.31 238.76 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "2112870d-c85c-4604-9ab0-f06c0296f5a5")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "TP2")
 					(unit 1)
 				)
 			)
@@ -15042,83 +15154,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:TestPoint")
-		(at 33.02 214.63 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "eb00d5a1-ecdd-4899-b175-e110fe9d227f")
-		(property "Reference" "TP3"
-			(at 29.464 212.852 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "TestPoint"
-			(at 29.718 212.09 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Connector_Wire:SolderWirePad_1x01_SMD_2x4mm"
-			(at 33.02 209.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 33.02 209.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "test point"
-			(at 33.02 214.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a7762ec0-bc15-4393-9ed2-b62efd41d04e")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "TP3")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:C")
 		(at 254 128.27 0)
 		(unit 1)
@@ -15199,6 +15234,82 @@
 		)
 	)
 	(symbol
+		(lib_id "Mechanical:MountingHole")
+		(at 361.95 137.16 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "f03827e4-4ebb-48c9-a15b-94f9e7f2bbc8")
+		(property "Reference" "H3"
+			(at 364.49 135.8899 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 364.49 138.4299 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "MountingHole:MountingHole_4.3mm_M4"
+			(at 361.95 137.16 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 361.95 137.16 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 361.95 137.16 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "H3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "RPI_RMC20452T:RPI_RMC20452T")
 		(at 82.55 214.63 0)
 		(unit 1)
@@ -15230,7 +15341,7 @@
 				)
 			)
 		)
-		(property "Footprint" "RF_Module:RMC20452T"
+		(property "Footprint" "rm2:RMC20452T_NO_KEEPOUT"
 			(at 81.28 226.06 0)
 			(hide yes)
 			(show_name no)
