@@ -5,7 +5,7 @@ use num_traits::float::FloatCore;
 use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::{Resolution, OneWire}, types::SensorData};
 
 
-const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(5);
+const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
 const PIO_STATEMACHINE: usize      = 1;
 const SENSOR_ERRVAL: f32           = -1_f32;
 
