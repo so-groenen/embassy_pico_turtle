@@ -5031,9 +5031,20 @@
 		)
 		(uuid "3c3e1134-2bfd-458c-b49f-45295bef476f")
 	)
+	(text "On PCB version for debug"
+		(exclude_from_sim no)
+		(at 370.586 110.998 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "3da8dcaf-1714-4c19-bd88-2d1af4471b9a")
+	)
 	(text "Wire soldered, goes vertical from PCB"
 		(exclude_from_sim no)
-		(at 354.076 102.616 0)
+		(at 331.978 102.108 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -6405,6 +6416,16 @@
 	)
 	(wire
 		(pts
+			(xy 383.54 90.17) (xy 383.54 85.09)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "619db528-4bb0-4309-ac60-6b886051c148")
+	)
+	(wire
+		(pts
 			(xy 172.72 209.55) (xy 185.42 209.55)
 		)
 		(stroke
@@ -6615,7 +6636,7 @@
 	)
 	(polyline
 		(pts
-			(xy 398.78 107.95) (xy 398.78 26.67)
+			(xy 400.05 114.3) (xy 400.05 26.67)
 		)
 		(stroke
 			(width 0)
@@ -6745,7 +6766,7 @@
 	)
 	(polyline
 		(pts
-			(xy 284.48 26.67) (xy 284.48 107.95)
+			(xy 285.75 26.67) (xy 285.75 114.3)
 		)
 		(stroke
 			(width 0)
@@ -6915,7 +6936,7 @@
 	)
 	(polyline
 		(pts
-			(xy 284.48 107.95) (xy 398.78 107.95)
+			(xy 285.75 114.3) (xy 400.05 114.3)
 		)
 		(stroke
 			(width 0)
@@ -7645,7 +7666,7 @@
 	)
 	(wire
 		(pts
-			(xy 364.49 87.63) (xy 370.84 87.63)
+			(xy 349.25 87.63) (xy 355.6 87.63)
 		)
 		(stroke
 			(width 0)
@@ -7923,6 +7944,16 @@
 		)
 		(uuid "fede4c47-0a5c-49ee-9567-7a6eb33bc7d9")
 	)
+	(label "UI_BTN"
+		(at 383.54 85.09 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "04e4e88a-58fc-4f65-9c4a-eaa17f240d69")
+	)
 	(label "QSPI_SCLK"
 		(at 58.42 68.58 0)
 		(effects
@@ -8154,7 +8185,7 @@
 		(uuid "6dc27e83-1624-4658-be6a-e783c94f28bd")
 	)
 	(label "UI_BTN"
-		(at 364.49 87.63 0)
+		(at 349.25 87.63 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -9024,6 +9055,82 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "C5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 383.54 100.33 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "2812fba5-01c3-468c-aabc-90160d9c678a")
+		(property "Reference" "#PWR032"
+			(at 383.54 106.68 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 383.667 104.7242 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 383.54 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 383.54 100.33 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 383.54 100.33 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "51750a2b-203d-4f75-8296-75a5fc755263")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -11381,7 +11488,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole_Pad")
-		(at 373.38 92.71 270)
+		(at 358.14 92.71 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -11392,7 +11499,7 @@
 		(fields_autoplaced yes)
 		(uuid "80a1d0bc-5b9e-445f-9e1e-bfb458d9d763")
 		(property "Reference" "H2"
-			(at 377.19 91.4399 90)
+			(at 361.95 91.4399 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -11403,7 +11510,7 @@
 			)
 		)
 		(property "Value" "MountingHole_Pad"
-			(at 377.19 93.9799 90)
+			(at 361.95 93.9799 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11415,7 +11522,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_2.2mm_M2_DIN965_Pad_TopBottom"
-			(at 373.38 92.71 0)
+			(at 358.14 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11426,7 +11533,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 373.38 92.71 0)
+			(at 358.14 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11437,7 +11544,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole with connection"
-			(at 373.38 92.71 0)
+			(at 358.14 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12014,7 +12121,7 @@
 	)
 	(symbol
 		(lib_id "Mechanical:MountingHole_Pad")
-		(at 373.38 87.63 270)
+		(at 358.14 87.63 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -12025,7 +12132,7 @@
 		(fields_autoplaced yes)
 		(uuid "93789f7e-4f39-488a-82cf-5d34300b7cbc")
 		(property "Reference" "H1"
-			(at 377.19 86.3599 90)
+			(at 361.95 86.3599 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12036,7 +12143,7 @@
 			)
 		)
 		(property "Value" "MountingHole_Pad"
-			(at 377.19 88.8999 90)
+			(at 361.95 88.8999 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12048,7 +12155,7 @@
 			)
 		)
 		(property "Footprint" "MountingHole:MountingHole_2.2mm_M2_DIN965_Pad_TopBottom"
-			(at 373.38 87.63 0)
+			(at 358.14 87.63 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12059,7 +12166,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 373.38 87.63 0)
+			(at 358.14 87.63 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12070,7 +12177,7 @@
 			)
 		)
 		(property "Description" "Mounting Hole with connection"
-			(at 373.38 87.63 0)
+			(at 358.14 87.63 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14433,7 +14540,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 370.84 92.71 0)
+		(at 355.6 92.71 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -14444,7 +14551,7 @@
 		(fields_autoplaced yes)
 		(uuid "d2d63d72-2eb8-461f-847e-686b6dcf9435")
 		(property "Reference" "#PWR036"
-			(at 370.84 99.06 0)
+			(at 355.6 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14455,7 +14562,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 370.84 97.79 0)
+			(at 355.6 97.79 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14465,7 +14572,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 370.84 92.71 0)
+			(at 355.6 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14476,7 +14583,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 370.84 92.71 0)
+			(at 355.6 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14487,7 +14594,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 370.84 92.71 0)
+			(at 355.6 92.71 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -15304,6 +15411,87 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "H3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Switch:SW_Push")
+		(at 383.54 95.25 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "f37b44b6-962a-4900-bc1a-3ebf5376049a")
+		(property "Reference" "SW2"
+			(at 384.683 94.4153 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "SW_Push"
+			(at 390.779 92.837 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_Vertical_Wuerth_434133025816"
+			(at 378.46 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 378.46 95.25 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 383.54 95.25 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "e9a01e23-635a-462e-89bf-6bb206975045")
+		)
+		(pin "2"
+			(uuid "9be02b4a-23d6-4b82-803a-65d7b667e73d")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "SW2")
 					(unit 1)
 				)
 			)
