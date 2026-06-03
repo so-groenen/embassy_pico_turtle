@@ -123,6 +123,8 @@ async fn main(spawner: Spawner)
 
     // OneWire in parasite mode (drawing from data & using capacitor), using PIO State Machine 
     let mut pio1 = Pio::new(p.PIO1, Irqs);
+
+    // MOVING TO GPIO 10 or 11 for cleaner PCB design!!
     let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
 
 // Button:
@@ -136,6 +138,8 @@ async fn main(spawner: Spawner)
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     
+    // NEW SPI LCD: need to update!!
+
     let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
   
     let reset_pin = NoPin::new();

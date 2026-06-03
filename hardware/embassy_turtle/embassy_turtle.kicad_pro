@@ -566,7 +566,7 @@
     "last_paths": {
       "idf": "",
       "netlist": "",
-      "plot": "",
+      "plot": "/home/so/Desktop/",
       "specctra_dsn": "",
       "vrml": ""
     },
@@ -690,7 +690,7 @@
         "uuid": "32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
       }
     ],
-    "used_designators": "SW2,#PWR32",
+    "used_designators": "SW2,J5B1,J5A1,#PWR32-33,#PWR37,#PWR42,J5-10",
     "variants": []
   },
   "sheets": [
