@@ -49,9 +49,11 @@ mod display_task;
 
 use crate::mqtt_task::mqtt_task;
 use crate::sensor_task::sensor_task;
-use crate::wifi_task::{WifiController, wifi_task};
 use crate::ui_task::ui_button_task;
- 
+use crate::display_task::display_task;
+
+use crate::wifi_task::{WifiController, wifi_task};
+
 
 
 static DISPLAY_COMMANDS:   DisplayCommandSignal  = DisplayCommandSignal::new();
@@ -132,10 +134,10 @@ async fn main(spawner0: Spawner)
 
     let htu21 = Htu21d::new(i2c);
 
-    // OneWire in normal mode (drawing from data & using capacitor), using PIO State Machine 
+    // OneWire in normal mode (rather than parasite mode), using PIO State Machine 
     let mut pio1 = Pio::new(p.PIO1, Irqs);
 
-    // MOVING TO GPIO 10 or 11 for cleaner PCB design!!
+    // TODO MOVING TO GPIO 10 or 11 for cleaner PCB design!!
     let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
 
 // Button:
@@ -149,8 +151,7 @@ async fn main(spawner0: Spawner)
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
     
-    // NEW SPI LCD: need to update!!
-
+    // TODO: Change pins to accomodate PCB layout
     let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
   
     let reset_pin = NoPin::new();
@@ -218,7 +219,7 @@ async fn main(spawner0: Spawner)
     spawner0.spawn(unwrap!(net_task(runner)));
 
  
-// //Start Wifi task, Start Wifi & wait for IP:
+// Start Wifi task, Start Wifi & wait for IP:
     let wifi_status_pub      = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
     let mut wifi_display_sub = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
     let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
@@ -248,8 +249,10 @@ async fn main(spawner0: Spawner)
 
     // execute everything else (sensors, ui & display) on core1:
     let mut core1_run_state = false;
+
     spawn_core1(
         p.CORE1,
+        // !! core1 stack size must accomodate a gif frame !!
         unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
         move || 
         {
@@ -259,22 +262,19 @@ async fn main(spawner0: Spawner)
             {
                 spawner1.spawn(unwrap!(ui_button_task(button, &DISPLAY_COMMANDS)));
                 spawner1.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
-            
-                // !! core1 stack size must accomodate a gif frame !!
-                spawner1.spawn(unwrap!(display_task::display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
+                spawner1.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
 
                 core1_run_state = true;
             });
         },
     );
-    
     if core1_run_state
     {
         defmt::info!("core1: Run success!");
     }
     else
     {
-        defmt::error!("core1: Failure to launch, optimized out to prevent stackoverflow");
+        defmt::error!("core1: Failure to launch: tasks optimized out to prevent stack overflow");
     }
 
     loop

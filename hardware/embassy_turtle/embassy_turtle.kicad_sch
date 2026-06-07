@@ -11,187 +11,6 @@
 		(comment 4 "Author: So Groenen")
 	)
 	(lib_symbols
-		(symbol "Connector:Conn_01x02_Pin"
-			(pin_names
-				(offset 1.016)
-				(hide yes)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "J"
-				(at 0 2.54 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "Conn_01x02_Pin"
-				(at 0 -5.08 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "Generic connector, single row, 01x02, script generated"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_locked" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "connector"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "Connector*:*_1x??_*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "Conn_01x02_Pin_1_1"
-				(rectangle
-					(start 0.8636 0.127)
-					(end 0 -0.127)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start 0.8636 -2.413)
-					(end 0 -2.667)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(polyline
-					(pts
-						(xy 1.27 0) (xy 0.8636 0)
-					)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 1.27 -2.54) (xy 0.8636 -2.54)
-					)
-					(stroke
-						(width 0.1524)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(pin passive line
-					(at 5.08 0 180)
-					(length 3.81)
-					(name "Pin_1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 5.08 -2.54 180)
-					(length 3.81)
-					(name "Pin_2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
 		(symbol "Connector:Conn_01x03_Socket"
 			(pin_names
 				(offset 1.016)
@@ -5613,12 +5432,6 @@
 		(uuid "9945c841-1d00-4b54-bcd6-9591f7aa72b4")
 	)
 	(junction
-		(at 374.65 86.36)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "99c5ac33-f445-4e4c-a91b-403d143aa614")
-	)
-	(junction
 		(at 265.43 123.19)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -6840,16 +6653,6 @@
 	)
 	(wire
 		(pts
-			(xy 374.65 96.52) (xy 374.65 93.98)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6fe8069f-71a2-44b8-b9b0-efde4d4da7f1")
-	)
-	(wire
-		(pts
 			(xy 48.26 124.46) (xy 80.01 124.46)
 		)
 		(stroke
@@ -6857,16 +6660,6 @@
 			(type default)
 		)
 		(uuid "7021cda9-8fa9-469e-8aa0-59a0e2222139")
-	)
-	(wire
-		(pts
-			(xy 365.76 86.36) (xy 374.65 86.36)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "702e99a1-f897-470f-9dbc-99f3432dfb1a")
 	)
 	(polyline
 		(pts
@@ -7130,7 +6923,7 @@
 	)
 	(wire
 		(pts
-			(xy 374.65 86.36) (xy 383.54 86.36)
+			(xy 365.76 86.36) (xy 375.92 86.36)
 		)
 		(stroke
 			(width 0)
@@ -7567,16 +7360,6 @@
 			(type default)
 		)
 		(uuid "b98c3d62-e21c-4aad-a641-9fbf4f3d9966")
-	)
-	(wire
-		(pts
-			(xy 374.65 86.36) (xy 374.65 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ba73284b-08db-4c89-85d8-6018b20e47cb")
 	)
 	(wire
 		(pts
@@ -9651,88 +9434,6 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "L1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector:Conn_01x02_Pin")
-		(at 379.73 93.98 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "34eef45b-0c8e-4758-bed1-81d14a71d2de")
-		(property "Reference" "J5"
-			(at 371.602 92.964 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "Conn_01x02_Pin"
-			(at 381 93.9799 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Connector_Wire:SolderWire-0.5sqmm_1x02_P4.6mm_D0.9mm_OD2.1mm"
-			(at 379.73 93.98 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 379.73 93.98 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Generic connector, single row, 01x02, script generated"
-			(at 379.73 93.98 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "e1ee4a14-2ac2-4972-b1a2-2dc3119749d3")
-		)
-		(pin "2"
-			(uuid "85ea5f0a-71b3-4460-9231-57bde4e1de50")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "J5")
 					(unit 1)
 				)
 			)
@@ -14743,85 +14444,8 @@
 		)
 	)
 	(symbol
-		(lib_id "power:GND")
-		(at 374.65 96.52 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "d2d63d72-2eb8-461f-847e-686b6dcf9435")
-		(property "Reference" "#PWR036"
-			(at 374.65 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 374.65 100.838 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 374.65 96.52 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 374.65 96.52 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 374.65 96.52 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a9534229-92cc-440c-97e6-b8f9aa38e813")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "#PWR036")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Switch:SW_Push")
-		(at 383.54 91.44 270)
+		(at 375.92 91.44 270)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -14832,7 +14456,7 @@
 		(dnp no)
 		(uuid "d3f433ac-3adb-496f-b519-4fe6751790dd")
 		(property "Reference" "SW2"
-			(at 390.398 92.964 90)
+			(at 382.778 92.964 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -14843,7 +14467,7 @@
 			)
 		)
 		(property "Value" "SW_Push"
-			(at 376.301 89.027 0)
+			(at 368.681 89.027 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14854,8 +14478,8 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_Vertical_Wuerth_434133025816"
-			(at 388.62 91.44 0)
+		(property "Footprint" "Button_Switch_THT:SW_Tactile_SPST_Angled_PTS645Vx83-2LFS"
+			(at 381 91.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14866,7 +14490,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 388.62 91.44 0)
+			(at 381 91.44 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14877,7 +14501,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 383.54 91.44 0)
+			(at 375.92 91.44 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -15985,7 +15609,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 383.54 96.52 0)
+		(at 375.92 96.52 0)
 		(mirror y)
 		(unit 1)
 		(body_style 1)
@@ -15996,7 +15620,7 @@
 		(dnp no)
 		(uuid "ff2bb03d-c7bf-40d3-a49d-cfda09c9f99a")
 		(property "Reference" "#PWR032"
-			(at 383.54 102.87 0)
+			(at 375.92 102.87 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -16007,7 +15631,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 383.413 100.9142 0)
+			(at 375.793 100.9142 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -16017,7 +15641,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 383.54 96.52 0)
+			(at 375.92 96.52 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -16028,7 +15652,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 383.54 96.52 0)
+			(at 375.92 96.52 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -16039,7 +15663,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 383.54 96.52 0)
+			(at 375.92 96.52 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

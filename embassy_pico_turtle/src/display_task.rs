@@ -36,7 +36,7 @@ const FONT_MEDIUM: &ROMFont  = &fonts::VGA1_16X16;
 const FONT_SMALL: &ROMFont   = &fonts::VGA1_8X16;
 const SENSOR_COLOR: u16      = colors::YELLOW;
 const STATUS_COLOR: u16      = colors::GREEN; 
-pub const BG_COLOR: u16          = colors::BLACK; 
+pub const BG_COLOR: u16      = colors::BLACK; 
 const LOG_STATUS_COLOR:  u16 = colors::CYAN;
 //
 const OK_COLOR:  u16         = STATUS_COLOR;
