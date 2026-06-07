@@ -1,4 +1,3 @@
- 
 #![no_std]
 #![no_main]
 #![feature(int_roundings)]
@@ -12,17 +11,17 @@ mod channels;
 mod types;
  
 
+use embassy_rp::multicore::spawn_core1;
 use embassy_rp::spi::Spi;
-use embassy_rp::{clocks, gpio, i2c, spi};
+use embassy_rp::{clocks, gpio, i2c, multicore, spi};
 use defmt::{self, unwrap};
 use crate::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
-use embassy_sync::channel::{Channel};
 use embedded_graphics::pixelcolor::Rgb565;
 use cyw43::{aligned_bytes};
 use cyw43_pio::{PioSpi, RM2_CLOCK_DIVIDER};
-use embassy_executor::Spawner;
+use embassy_executor::{Executor, Spawner};
 use embassy_net::{Config, DhcpConfig, StackResources};
 use embassy_rp::gpio::{Input, Level, Output};
 use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, I2C0, PIO0, PIO1};
@@ -85,11 +84,23 @@ async fn net_task(mut runner: embassy_net::Runner<'static, cyw43::NetDriver<'sta
     runner.run().await
 }
   
- 
+macro_rules! KiB {
+    ($qty:expr) => {
+        $qty * 1024
+    };
+}   
+
+
+// If we use the gif on core1, we need enough stack memory to hold a gif frame!
+// Max SRAM is 512K
+
+const CORE1_STACK_SIZE: usize = KiB!(32); 
+static mut CORE1_STACK: multicore::Stack<CORE1_STACK_SIZE> = multicore::Stack::new();
+static EXECUTOR1: StaticCell<Executor> = StaticCell::new();
 
 
 #[embassy_executor::main]
-async fn main(spawner: Spawner) 
+async fn main(spawner0: Spawner) 
 {
     let p       = embassy_rp::init(Default::default());
 
@@ -121,7 +132,7 @@ async fn main(spawner: Spawner)
 
     let htu21 = Htu21d::new(i2c);
 
-    // OneWire in parasite mode (drawing from data & using capacitor), using PIO State Machine 
+    // OneWire in normal mode (drawing from data & using capacitor), using PIO State Machine 
     let mut pio1 = Pio::new(p.PIO1, Irqs);
 
     // MOVING TO GPIO 10 or 11 for cleaner PCB design!!
@@ -182,7 +193,10 @@ async fn main(spawner: Spawner)
     let state = STATE.init(cyw43::State::new());
     let (net_device, mut control, runner) = cyw43::new(state, pwr, piospi, fw, nvram).await;
 
-    spawner.spawn(unwrap!(cyw43_task(runner)));
+
+
+
+    spawner0.spawn(unwrap!(cyw43_task(runner)));
 
     control.init(clm).await;
     control
@@ -201,17 +215,20 @@ async fn main(spawner: Spawner)
     let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
 
     defmt::info!("Spawning net task");
-    spawner.spawn(unwrap!(net_task(runner)));
+    spawner0.spawn(unwrap!(net_task(runner)));
 
  
-//Start Wifi task, Start Wifi & wait for IP:
-    let wifi_status_pub       = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
+// //Start Wifi task, Start Wifi & wait for IP:
+    let wifi_status_pub      = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
     let mut wifi_display_sub = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
     let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
 
     let controller = WifiController::new(WifiConfig::new(), control, wifi_status_pub);
-    spawner.spawn(unwrap!(wifi_task(controller, &WIFI_COMMAND_SIGNAL)));
+    spawner0.spawn(unwrap!(wifi_task(controller, &WIFI_COMMAND_SIGNAL)));
+    
+    
     WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
+    
     
     display_task::wifi_init_display(&mut display, &mut wifi_display_sub).await;
     defmt::info!("Join success!");
@@ -225,10 +242,40 @@ async fn main(spawner: Spawner)
     let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
     let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
 
-    spawner.spawn(unwrap!(ui_button_task(button, &DISPLAY_COMMANDS)));
-    spawner.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
-    spawner.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
-    spawner.spawn(unwrap!(display_task::display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));
+
+    // keep mqtt along wifi tasks on core0:
+    spawner0.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
+
+    // execute everything else (sensors, ui & display) on core1:
+    let mut core1_run_state = false;
+    spawn_core1(
+        p.CORE1,
+        unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
+        move || 
+        {
+            defmt::info!("Try run core1");
+            let executor1 = EXECUTOR1.init(Executor::new());
+            executor1.run(|spawner1| 
+            {
+                spawner1.spawn(unwrap!(ui_button_task(button, &DISPLAY_COMMANDS)));
+                spawner1.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
+            
+                // !! core1 stack size must accomodate a gif frame !!
+                spawner1.spawn(unwrap!(display_task::display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
+
+                core1_run_state = true;
+            });
+        },
+    );
+    
+    if core1_run_state
+    {
+        defmt::info!("core1: Run success!");
+    }
+    else
+    {
+        defmt::error!("core1: Failure to launch, optimized out to prevent stackoverflow");
+    }
 
     loop
     {

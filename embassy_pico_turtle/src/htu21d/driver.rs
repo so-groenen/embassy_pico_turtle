@@ -1,3 +1,6 @@
+#![allow(dead_code)]
+
+
 use embassy_rp::i2c;
 use embassy_rp::i2c::Async;
 use embassy_rp::i2c::I2c;

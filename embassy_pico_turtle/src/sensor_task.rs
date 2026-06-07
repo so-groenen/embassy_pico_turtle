@@ -28,27 +28,30 @@ impl Precision for f32
 #[embassy_executor::task]
 pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<'static, PIO1, PIO_STATEMACHINE>, mut core_temp_sensor: AdcCoreTempSensor<'static>) //onewire: &'static mut OneWire<'static,PIO0>
 {
-
+    defmt::info!("*SENSOR_TASK: START");
     let start = Instant::now();
 
+    defmt::info!("*SENSOR_TASK: try init htu21:");
     if let Err(e) = htu21.init().await
     {
         defmt::error!("*SENSOR_TASK: Could not init htu21 sensor: {:?}", e);
         return;
     }
-
+    defmt::info!("*SENSOR_TASK: htu21 init success");
+    defmt::info!("*SENSOR_TASK: try init onewire:");
     if let Err(e) = onewire.scan().await
     {
         defmt::error!("*SENSOR_TASK: Probe disconnected: {:?}", e);
         return;
     }
+    defmt::info!("*SENSOR_TASK: onewire init success");
 
     match onewire.get_resolution().await // This will automatically set the conversion timer to match the resolution. By default: 12bit => 750ms
     {
         Ok(res) => defmt::info!("SENSOR_TASK: OneWire Resolution: {:?}", res),
         Err(e)  => defmt::warn!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
     }
-    
+
     loop 
     {   
         let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|

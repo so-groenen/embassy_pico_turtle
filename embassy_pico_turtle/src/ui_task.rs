@@ -13,6 +13,8 @@ const FIRST_MODE: DisplayMode      = DisplayMode::SensorText(DisplayState::OnEnt
 #[embassy_executor::task]
 pub async fn ui_button_task(mut button: Input<'static>, commands: &'static DisplayCommandSignal)
 {
+    defmt::info!("*BUTTON_TASK: START");
+
     let mut current = FIRST_MODE;
     commands.signal(DisplayCommand::Next(current));
 

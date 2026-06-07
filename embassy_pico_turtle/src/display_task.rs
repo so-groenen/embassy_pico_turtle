@@ -47,8 +47,10 @@ const LOG_FONT: &ROMFont     = &fonts::VGA2_8X16;
 #[embassy_executor::task]
 pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static DisplayCommandSignal, mut wifi_status_sub: WifiStatusSub) 
 {
-    display.fill(BG_COLOR).await.expect("Could not fill display");
+    defmt::info!("DISPLAY_TASK: START");
 
+    display.fill(BG_COLOR).await.expect("Could not fill display");
+ 
     // Setup gif data:
     let mut fb_gif: Framebuffer<Rgb565,_,BigEndian,FB_WIDTH,FB_HEIGHT,{buffer_size::<Rgb565>(FB_WIDTH,FB_HEIGHT)}> = Framebuffer::new();
     let h = gif.height();

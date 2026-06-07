@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use embassy_rp::Peri;
 use embassy_rp::pio::{Common, Instance, PioPin, StateMachine};
 use embassy_rp::pio_programs::onewire::{PioOneWire, PioOneWireProgram, PioOneWireSearch};

@@ -46,6 +46,8 @@ pub async fn mqtt_task(stack: embassy_net::Stack<'static>,
                        mut wifi_status: WifiStatusSub,
                        wifi_commands: &'static WifiCommandSignal)
 {
+    defmt::info!("*MQTT_TASK: START");
+
     let client_state: TcpClientState<CLIENT_NUM, BUFFER_RX,BUFFER_TX> = TcpClientState::new();
  
     let tcp_client                 = TcpClient::new(stack, &client_state);

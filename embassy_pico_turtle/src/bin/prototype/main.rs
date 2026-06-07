@@ -50,7 +50,8 @@ enum DisplayMode
     Sleeping,
 }
 
-impl DisplayMode {
+impl DisplayMode 
+{
     fn next_active(self) -> Self 
     {
         match self
