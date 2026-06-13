@@ -8,4 +8,8 @@
 	(lib (name "myLib") (type "KiCad") (uri "${KIPRJMOD}/myLib.pretty") (options "") (descr ""))
 	(lib (name "Connector_SMD_Wurth") (type "KiCad") (uri "/tmp/footprints/Connector_SMD_Wurth.pretty") (options "") (descr ""))
 	(lib (name "Connector_SMD_Wurth") (type "KiCad") (uri "/tmp/footprints/Connector_SMD_Wurth.pretty") (options "") (descr ""))
+	(lib (name "easyeda2kicad") (type "KiCad") (uri "/home/so/Documents/Kicad/easyeda2kicad/easyeda2kicad.pretty") (options "") (descr ""))
+	(lib (name "easyeda2kicad") (type "KiCad") (uri "/home/so/Documents/Kicad/easyeda2kicad/easyeda2kicad.pretty") (options "") (descr ""))
+	(lib (name "easyeda2kicad") (type "KiCad") (uri "/home/so/Documents/Kicad/easyeda2kicad/easyeda2kicad.pretty") (options "") (descr ""))
+	(lib (name "easyeda2kicad") (type "KiCad") (uri "/home/so/Documents/Kicad/easyeda2kicad/easyeda2kicad.pretty") (options "") (descr ""))
 )

@@ -39,9 +39,9 @@
         "other_text_thickness": 0.15,
         "other_text_upright": false,
         "pads": {
-          "drill": 4.3,
-          "height": 4.3,
-          "width": 4.3
+          "drill": 1.049985,
+          "height": 0.005,
+          "width": 0.005
         },
         "silk_line_width": 0.1,
         "silk_text_italic": false,
@@ -60,11 +60,11 @@
           "hatch_smoothing_level": 0,
           "hatch_smoothing_value": 0.1,
           "hatch_thickness": 1.0,
-          "min_clearance": 0.15,
+          "min_clearance": 0.2,
           "min_island_area": 10.0,
-          "min_thickness": 0.15,
+          "min_thickness": 0.2,
           "pad_connection": 1,
-          "remove_islands": 1,
+          "remove_islands": 0,
           "thermal_relief_gap": 0.3,
           "thermal_relief_spoke_width": 0.3
         }
@@ -76,63 +76,31 @@
           "width": 0.0
         },
         {
-          "gap": 0.2,
+          "gap": 0.15,
           "via_gap": 0.0,
-          "width": 0.4
+          "width": 0.2
         },
         {
           "gap": 0.15,
           "via_gap": 0.0,
-          "width": 0.8
+          "width": 0.23
         }
       ],
       "drc_exclusions": [
         [
-          "courtyards_overlap|156728934|101963746|37d40204-e34a-4d04-ad08-7b763777be58|e4ba0595-58ca-48ed-8057-b3d0fc2698d8",
+          "courtyards_overlap|156228934|103463746|37d40204-e34a-4d04-ad08-7b763777be58|e4ba0595-58ca-48ed-8057-b3d0fc2698d8",
           ""
         ],
         [
-          "courtyards_overlap|161111225|68505000|37d40204-e34a-4d04-ad08-7b763777be58|c9a7dda8-e415-40a7-aae5-deb60d78a1a5",
+          "courtyards_overlap|160562709|70005000|37d40204-e34a-4d04-ad08-7b763777be58|c9a7dda8-e415-40a7-aae5-deb60d78a1a5",
           ""
         ],
         [
-          "items_not_allowed|100100000|114700000|9e61df69-c626-46cf-8cd1-9ac5eea22073|00000000-0000-0000-0000-000000000000",
+          "npth_inside_courtyard|156500000|68000000|7288c29a-a8c6-411d-b87a-121babe58ea4|37d40204-e34a-4d04-ad08-7b763777be58",
           ""
         ],
         [
-          "items_not_allowed|154187016|79750000|1cd96994-558d-4c42-ab29-93d933c0ee76|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|154187016|93250000|4017bfdc-8ff1-4c91-9963-38a04600768a|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|155598516|78200000|63bd45bb-cf3b-4e0d-aec7-c280962c126e|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|155644716|94882000|c149eb9c-03b2-460a-b92c-69d962992a42|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|155687016|79750000|fd39c47d-10b4-4169-bac5-593060e7a692|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|155687016|93250000|b32534c1-9567-4cb0-abbd-17f7b89bca5a|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "items_not_allowed|157048516|66500000|7288c29a-a8c6-411d-b87a-121babe58ea4|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "npth_inside_courtyard|157048516|106500000|f5166fb7-07ca-49df-8b4e-3033d3eea22a|37d40204-e34a-4d04-ad08-7b763777be58",
-          ""
-        ],
-        [
-          "npth_inside_courtyard|157048516|66500000|7288c29a-a8c6-411d-b87a-121babe58ea4|37d40204-e34a-4d04-ad08-7b763777be58",
+          "npth_inside_courtyard|156548516|108000000|f5166fb7-07ca-49df-8b4e-3033d3eea22a|37d40204-e34a-4d04-ad08-7b763777be58",
           ""
         ]
       ],
@@ -205,20 +173,20 @@
       },
       "rules": {
         "max_error": 0.005,
-        "min_clearance": 0.15,
+        "min_clearance": 0.13,
         "min_connection": 0.0,
         "min_copper_edge_clearance": 0.3,
         "min_groove_width": 0.0,
         "min_hole_clearance": 0.25,
         "min_hole_to_hole": 0.25,
-        "min_microvia_diameter": 0.2,
-        "min_microvia_drill": 0.1,
+        "min_microvia_diameter": 0.25,
+        "min_microvia_drill": 0.15,
         "min_resolved_spokes": 2,
         "min_silk_clearance": 0.0,
         "min_text_height": 0.8,
         "min_text_thickness": 0.08,
         "min_through_hole_diameter": 0.25,
-        "min_track_width": 0.15,
+        "min_track_width": 0.13,
         "min_via_annular_width": 0.1,
         "min_via_diameter": 0.5,
         "solder_mask_to_copper_clearance": 0.0,
@@ -282,17 +250,17 @@
           "corner_radius_percentage": 80,
           "corner_style": 1,
           "max_amplitude": 1.0,
-          "min_amplitude": 0.2,
+          "min_amplitude": 0.1,
           "single_sided": false,
           "spacing": 1.0
         },
         "diff_pair_skew_defaults": {
           "corner_radius_percentage": 80,
           "corner_style": 1,
-          "max_amplitude": 1.0,
-          "min_amplitude": 0.2,
+          "max_amplitude": 2.0,
+          "min_amplitude": 0.1,
           "single_sided": false,
-          "spacing": 0.6
+          "spacing": 0.5
         },
         "single_track_defaults": {
           "corner_radius_percentage": 80,
@@ -577,7 +545,7 @@
     "classes": [
       {
         "bus_width": 12,
-        "clearance": 0.15,
+        "clearance": 0.13,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.4,
@@ -595,12 +563,14 @@
         "wire_width": 6
       },
       {
-        "diff_pair_gap": 0.4,
-        "diff_pair_width": 0.8,
+        "clearance": 0.13,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.21,
         "name": "USB",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 0,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.21,
         "tuning_profile": ""
       }
     ],
@@ -739,7 +709,7 @@
         "uuid": "32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
       }
     ],
-    "used_designators": "",
+    "used_designators": "J5",
     "variants": []
   },
   "sheets": [
