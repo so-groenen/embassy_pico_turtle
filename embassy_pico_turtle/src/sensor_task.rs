@@ -8,7 +8,7 @@ use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, 
 const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(2);
 const I2C_TIMEOUT:  Duration       = Duration::from_millis(500);
 const PIO_STATEMACHINE: usize      = 1;
-pub const SENSOR_ERRVAL: f32           = f32::MIN;
+pub const SENSOR_ERRVAL: f32       = f32::MIN;
 
 
 trait Precision 
@@ -33,13 +33,13 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
     defmt::info!("*SENSOR_TASK: START");
     let start = Instant::now();
 
-    defmt::info!("*SENSOR_TASK: try init htu21:");
-    if let Err(e) = htu21.init().await
+    match htu21.init(I2C_TIMEOUT).await
     {
-        defmt::error!("*SENSOR_TASK: Could not init htu21 sensor: {:?}", e);
-        return;
+        Ok(_)  => defmt::info!("*SENSOR_TASK: htu21 init success"),
+        Err(e) => defmt::error!("*SENSOR_TASK: htu21 init error: {:?}", e),
     }
-    defmt::info!("*SENSOR_TASK: htu21 init success");
+
+
     defmt::info!("*SENSOR_TASK: try init onewire:");
     if let Err(e) = onewire.scan().await
     {
@@ -68,18 +68,42 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
             SENSOR_ERRVAL
 
         });
-        let ext_temp     = htu21.read_async_temp(I2C_TIMEOUT).await.unwrap_or_else(|e|
+        let ext_temp     = match htu21.read_async_temp(I2C_TIMEOUT).await
         {
-            defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
-            SENSOR_ERRVAL
+            Ok(value) => value,
+            Err(e) =>  
+            {
+                defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
+                if !htu21.is_active()
+                {
+                    match htu21.init(I2C_TIMEOUT).await
+                    {
+                        Ok(_) =>   defmt::info!("HTU21 init trial success"),
+                        Err(e) =>  defmt::warn!("HTU21 init trial fail: {:?}", e ),
+                    }
+                }
+                SENSOR_ERRVAL
+            }
+        };
 
-        });
- 
-        let humidity     = htu21.read_async_humidity(I2C_TIMEOUT).await.unwrap_or_else(|e|
+
+        let humidity = match htu21.read_async_humidity(I2C_TIMEOUT).await
         {
-            defmt::warn!("*SENSOR_TASK: humidity: {:?}",e);
-            SENSOR_ERRVAL
-        });
+            Ok(value) => value,
+            Err(e) =>  
+            {
+                defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
+                if !htu21.is_active()
+                {
+                    match htu21.init(I2C_TIMEOUT).await
+                    {
+                        Ok(_) =>   defmt::info!("HTU21 init trial success"),
+                        Err(e) =>  defmt::warn!("HTU21 init trial fail: {:?}", e ),
+                    }
+                }
+                SENSOR_ERRVAL
+            }
+        };
 
         defmt::info!("*SENSOR_TASK: One Wire temperature: {}°C", onewire_temp);
         defmt::info!("*SENSOR_TASK: Core temperature: {}°C", core_temp);

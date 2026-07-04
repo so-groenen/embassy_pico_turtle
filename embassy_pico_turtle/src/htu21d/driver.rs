@@ -31,6 +31,7 @@ pub struct Htu21d<'a,T> where  T: i2c::Instance
 {
     i2c: I2c<'a, T, Async>,
     buff: [u8; 3], // holds: temp/hmdty MSB, LSB and checksum
+    is_active: bool,
 }
 
 #[derive(Clone, Copy, defmt::Format)]
@@ -53,14 +54,41 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
 {   
     pub fn new(i2c: I2c<'a, T, Async>) -> Self
     {
-        Self { i2c, buff: [0_u8; 3] }
+        Self
+        { 
+            i2c, 
+            buff: [0_u8; 3],
+            is_active: false 
+        }
     }
-    pub async fn init(&mut self) -> Result<(), Htu21Errors>
+    pub async fn init(&mut self, timeout: Duration) -> Result<(), Htu21Errors>
     {
-        self.i2c.write_async(HTU21D_ADDR, [Commands::SoftReset as u8]).await?;
+        let fut = self.i2c.write_async(HTU21D_ADDR, [Commands::SoftReset as u8]);
+
+        match embassy_time::with_timeout(timeout, fut).await
+        {
+            Ok(Ok(_))  => (),
+            Ok(Err(e)) => 
+            {
+                self.is_active = false;
+                return Err(Htu21Errors::from(e));
+            },
+            Err(_)    => 
+            {       
+                self.is_active = false;
+                return Err(Htu21Errors::TimeOutErr);
+            }
+        };
+
         Timer::after_millis(15).await;
+        self.is_active = true;
         Ok(())
     }
+    #[inline]
+    pub fn is_active(&self) -> bool 
+    {
+        self.is_active
+    } 
     #[inline(always)]
     fn signal_to_temp(s_temp: u16) -> f32
     {
@@ -72,6 +100,7 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     {
         -6_f32 + (125_f32 * (s_rh as f32 / 65536_f32))
     }
+
     pub async fn read_async_temp(&mut self, timeout: Duration) -> Result<f32, Htu21Errors>
     {
         let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerTempHold as u8], &mut self.buff);
@@ -79,8 +108,16 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
         match embassy_time::with_timeout(timeout, fut).await
         {
             Ok(Ok(_))  => (),
-            Ok(Err(e)) => return Err(Htu21Errors::I2cErr(e)),
-            Err(_)    => return Err(Htu21Errors::TimeOutErr),
+            Ok(Err(e)) => 
+            {
+                self.is_active = false;
+                return Err(Htu21Errors::from(e));
+            },
+            Err(_)    => 
+            {       
+                self.is_active = false;
+                return Err(Htu21Errors::TimeOutErr);
+            }
         };
 
         self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerTempHold as u8], &mut self.buff).await?;
@@ -96,12 +133,20 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     {
  
         let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerHmdtyHold as u8], &mut self.buff);
-        
+
         match embassy_time::with_timeout(timeout, fut).await
         {
             Ok(Ok(_))  => (),
-            Ok(Err(e)) => return Err(Htu21Errors::I2cErr(e)),
-            Err(_)     => return Err(Htu21Errors::TimeOutErr),
+            Ok(Err(e)) => 
+            {
+                self.is_active = false;
+                return Err(Htu21Errors::from(e));
+            },
+            Err(_)    => 
+            {       
+                self.is_active = false;
+                return Err(Htu21Errors::TimeOutErr);
+            }
         };
 
 
