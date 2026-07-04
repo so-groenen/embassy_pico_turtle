@@ -27,14 +27,16 @@ pub async fn ui_button_task(mut button: Input<'static>, commands: &'static Displ
             {
                 Either::First(_)  => 
                 {
-                    defmt::info!("*BUTTON_TASK: Got to sleep");
+                    current = DisplayMode::Sleeping;
+                    defmt::info!("*BUTTON_TASK: {}", current);
                     commands.signal(DisplayCommand::Sleep);
                     break;
                 }
                 Either::Second(_) =>
                 {
-                    defmt::info!("*BUTTON_TASK: Go Next");
+                    // defmt::info!("*BUTTON_TASK: Go Next {}");
                     current = current.next_active();
+                    defmt::info!("*BUTTON_TASK: Go Next: {}", current);
                     commands.signal(DisplayCommand::Next(current));
                     Timer::after(DEBOUNCE_DELAY).await;
                 }
@@ -42,9 +44,12 @@ pub async fn ui_button_task(mut button: Input<'static>, commands: &'static Displ
         }
 
         // Wait for Wake Up push!!!
+        current = current.next_active();
+
         button.wait_for_falling_edge().await;
-        defmt::info!("*BUTTON_TASK: Wake up!");
-        commands.signal(DisplayCommand::WakeUp(FIRST_MODE));
+                
+        defmt::info!("*BUTTON_TASK: Wake up: {}", current);
+        commands.signal(DisplayCommand::WakeUp(current));
         Timer::after(DEBOUNCE_DELAY).await;
     }
 }   
