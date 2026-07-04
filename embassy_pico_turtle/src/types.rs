@@ -61,7 +61,8 @@ impl DisplayMode {
         {
             DisplayMode::Gif(x)        => DisplayMode::SensorText(x),   
             DisplayMode::SensorText(x) => DisplayMode::Gif(x),
-            DisplayMode::Sleeping      => DisplayMode::Sleeping // !!!!
+            DisplayMode::Sleeping      => DisplayMode::SensorText(DisplayState::OnEnter)/*DisplayMode::Sleeping // !!!!*/
+
         }
     }
     pub fn play(self) -> Self 
