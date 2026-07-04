@@ -5,9 +5,11 @@ use num_traits::float::FloatCore;
 use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::{Resolution, OneWire}, types::SensorData};
 
 
-const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(1);
+const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(2);
+const I2C_TIMEOUT:  Duration       = Duration::from_millis(500);
 const PIO_STATEMACHINE: usize      = 1;
-const SENSOR_ERRVAL: f32           = -1_f32;
+pub const SENSOR_ERRVAL: f32           = f32::MIN;
+
 
 trait Precision 
 {
@@ -52,6 +54,7 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
         Err(e)  => defmt::warn!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
     }
 
+    
     loop 
     {   
         let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
@@ -65,14 +68,14 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
             SENSOR_ERRVAL
 
         });
-        let ext_temp     = htu21.read_async_temp().await.unwrap_or_else(|e|
+        let ext_temp     = htu21.read_async_temp(I2C_TIMEOUT).await.unwrap_or_else(|e|
         {
             defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
             SENSOR_ERRVAL
 
         });
  
-        let humidity     = htu21.read_async_humidity().await.unwrap_or_else(|e|
+        let humidity     = htu21.read_async_humidity(I2C_TIMEOUT).await.unwrap_or_else(|e|
         {
             defmt::warn!("*SENSOR_TASK: humidity: {:?}",e);
             SENSOR_ERRVAL

@@ -4,7 +4,10 @@
 use embassy_rp::i2c;
 use embassy_rp::i2c::Async;
 use embassy_rp::i2c::I2c;
+use embassy_time::Duration;
 use embassy_time::Timer;
+use embassy_time::with_timeout;
+ 
 use super::checksum::crc8;
 
 // https://cdn-shop.adafruit.com/datasheets/1899_HTU21D.pdf
@@ -31,17 +34,18 @@ pub struct Htu21d<'a,T> where  T: i2c::Instance
 }
 
 #[derive(Clone, Copy, defmt::Format)]
-pub enum Errors 
+pub enum Htu21Errors 
 {
     I2cErr(i2c::Error),
-    CheckSumErr
+    CheckSumErr,
+    TimeOutErr,
 }
 
-impl From<i2c::Error> for Errors 
+impl From<i2c::Error> for Htu21Errors 
 {
     fn from(value: i2c::Error) -> Self
     {
-        Errors::I2cErr(value)    
+        Htu21Errors::I2cErr(value)    
     }    
 }
 
@@ -51,7 +55,7 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     {
         Self { i2c, buff: [0_u8; 3] }
     }
-    pub async fn init(&mut self) -> Result<(), Errors>
+    pub async fn init(&mut self) -> Result<(), Htu21Errors>
     {
         self.i2c.write_async(HTU21D_ADDR, [Commands::SoftReset as u8]).await?;
         Timer::after_millis(15).await;
@@ -68,8 +72,17 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     {
         -6_f32 + (125_f32 * (s_rh as f32 / 65536_f32))
     }
-    pub async fn read_async_temp(&mut self) -> Result<f32, Errors>
+    pub async fn read_async_temp(&mut self, timeout: Duration) -> Result<f32, Htu21Errors>
     {
+        let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerTempHold as u8], &mut self.buff);
+
+        match embassy_time::with_timeout(timeout, fut).await
+        {
+            Ok(Ok(_))  => (),
+            Ok(Err(e)) => return Err(Htu21Errors::I2cErr(e)),
+            Err(_)    => return Err(Htu21Errors::TimeOutErr),
+        };
+
         self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerTempHold as u8], &mut self.buff).await?;
 
         if is_crc8_valid(&self.buff)
@@ -77,11 +90,19 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
             let s_temp = ((self.buff[1] & !STATUS_MASK) as u16) | ((self.buff[0] as u16) << 8);
             return Ok(Htu21d::<T>::signal_to_temp(s_temp))
         }
-        Err(Errors::CheckSumErr)
+        Err(Htu21Errors::CheckSumErr)
     }
-    pub async fn read_async_humidity(&mut self) -> Result<f32, Errors>
+    pub async fn read_async_humidity(&mut self, timeout: Duration) -> Result<f32, Htu21Errors>
     {
-        self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerHmdtyHold as u8], &mut self.buff).await?;
+ 
+        let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerHmdtyHold as u8], &mut self.buff);
+        
+        match embassy_time::with_timeout(timeout, fut).await
+        {
+            Ok(Ok(_))  => (),
+            Ok(Err(e)) => return Err(Htu21Errors::I2cErr(e)),
+            Err(_)     => return Err(Htu21Errors::TimeOutErr),
+        };
 
 
         if is_crc8_valid(&self.buff)
@@ -89,7 +110,7 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
             let s_hmdty = ((self.buff[1] & !STATUS_MASK) as u16) | ((self.buff[0] as u16) << 8);
             return Ok(Htu21d::<T>::signal_to_humidity(s_hmdty));
         }
-        Err(Errors::CheckSumErr)
+        Err(Htu21Errors::CheckSumErr)
     }
 }
 
