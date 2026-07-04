@@ -2,13 +2,28 @@
 #![no_main]
 #![feature(int_roundings)]
 
+
+// hardware
 mod onewire;
 mod htu21d;
 mod adc_core_temp_sensor;
-mod wifi_config;
 
+// Tasks:
+mod mqtt_task;
+mod wifi_task;
+mod ui_task;
+mod sensor_task;  
+mod display_task;
+
+use crate::mqtt_task::mqtt_task;
+use crate::sensor_task::sensor_task;
+use crate::ui_task::ui_button_task;
+use crate::display_task::display_task;
+
+// utilities
 mod channels;
 mod types;
+mod wifi_config;
  
 
 use embassy_rp::multicore::spawn_core1;
@@ -32,7 +47,7 @@ use static_cell::StaticCell;
 use embassy_rp::clocks::RoscRng;
 use tinygif::{Gif};
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
-use crate::channels::{DisplayCommandSignal, SensorPubSub,   WifiCommandSignal, WifiStatusPubSub};
+use crate::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub};
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
 use crate::types::{ WifiCommand};
@@ -40,17 +55,7 @@ use {defmt_rtt as _, panic_probe as _};
  
   
 
-mod mqtt_task;
-mod wifi_task;
-mod ui_task;
-mod sensor_task;  
-mod display_task;
 
-
-use crate::mqtt_task::mqtt_task;
-use crate::sensor_task::sensor_task;
-use crate::ui_task::ui_button_task;
-use crate::display_task::display_task;
 
 use crate::wifi_task::{WifiController, wifi_task};
 
@@ -60,8 +65,7 @@ static DISPLAY_COMMANDS:   DisplayCommandSignal  = DisplayCommandSignal::new();
 static SENSOR_PUBSUB:  SensorPubSub              = SensorPubSub::new();
 static WIFI_COMMAND_SIGNAL: WifiCommandSignal    = WifiCommandSignal::new();
 static WIFI_STATUS: WifiStatusPubSub             = WifiStatusPubSub::new();
-
-
+static CORE1_SUCCESS: Core1SuccessSignal         = Core1SuccessSignal::new();
 
 bind_interrupts!(struct Irqs {
     PIO0_IRQ_0 => InterruptHandler<PIO0>;         //PIO block 0 / State Machine 0 for Wifi
@@ -96,7 +100,7 @@ macro_rules! KiB {
 // If we use the gif on core1, we need enough stack memory to hold a gif frame!
 // Max SRAM is 512K
 
-const CORE1_STACK_SIZE: usize = KiB!(32); 
+const CORE1_STACK_SIZE: usize = KiB!(128); 
 static mut CORE1_STACK: multicore::Stack<CORE1_STACK_SIZE> = multicore::Stack::new();
 static EXECUTOR1: StaticCell<Executor> = StaticCell::new();
 
@@ -167,8 +171,10 @@ async fn main(spawner0: Spawner)
         spi, 
         display_task::DISPLAY_WIDTH as u16, 
         display_task::DISPLAY_HEIGHT as u16, 
-        Rotation::Landscape).await.expect("Could not create Display instance");
+        Rotation::Landscape)
+    .await.expect("Could not create Display instance");
 
+    
     display.fill(display_task::BG_COLOR).await.expect("Could not fill display");
 
 
@@ -248,15 +254,13 @@ async fn main(spawner0: Spawner)
     spawner0.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
 
     // execute everything else (sensors, ui & display) on core1:
-    let mut core1_run_state = false;
-
+ 
     spawn_core1(
         p.CORE1,
         // !! core1 stack size must accomodate a gif frame !!
         unsafe { &mut *core::ptr::addr_of_mut!(CORE1_STACK) },
         move || 
         {
-            defmt::info!("Try run core1");
             let executor1 = EXECUTOR1.init(Executor::new());
             executor1.run(|spawner1| 
             {
@@ -264,18 +268,14 @@ async fn main(spawner0: Spawner)
                 spawner1.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
                 spawner1.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
 
-                core1_run_state = true;
+                CORE1_SUCCESS.signal(true);
             });
         },
     );
-    if core1_run_state
-    {
-        defmt::info!("core1: Run success!");
-    }
-    else
-    {
-        defmt::error!("core1: Failure to launch: tasks optimized out to prevent stack overflow");
-    }
+
+    defmt::info!("Try run core1...");
+    CORE1_SUCCESS.wait().await;   
+    defmt::info!("!!! core1: Run success!");
 
     loop
     {
