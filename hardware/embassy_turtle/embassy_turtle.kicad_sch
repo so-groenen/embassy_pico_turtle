@@ -4914,13 +4914,13 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "easyeda2kicad:PTS645VL83-2LFS"
+		(symbol "myLib:1-1825027-1"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "SW"
+			(property "Reference" "KEY"
 				(at 0 5.08 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4930,7 +4930,7 @@
 					)
 				)
 			)
-			(property "Value" "PTS645VL83-2 LFS"
+			(property "Value" "1-1825027-1"
 				(at 0 -7.62 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4940,7 +4940,7 @@
 					)
 				)
 			)
-			(property "Footprint" "easyeda2kicad:SW-TH_4P-L7.5-W8.5-P4.50"
+			(property "Footprint" "easyeda2kicad:KEY-TH_1-1825027-1"
 				(at 0 -10.16 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4951,7 +4951,7 @@
 					)
 				)
 			)
-			(property "Datasheet" "https://www.lcsc.com/datasheet/C2798965.pdf"
+			(property "Datasheet" "https://lcsc.com/product-detail/Others_TE-Connectivity_1-1825027-1_TE-Connectivity-1-1825027-1_C266183.html"
 				(at 0 -12.7 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4973,7 +4973,7 @@
 					)
 				)
 			)
-			(property "Manufacturer" "C&K"
+			(property "Manufacturer" "TE Connectivity(泰科电子)"
 				(at 0 -15.24 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4984,7 +4984,7 @@
 					)
 				)
 			)
-			(property "MPN" "PTS645VL83-2 LFS"
+			(property "MPN" "1-1825027-1"
 				(at 0 -17.78 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -4995,7 +4995,7 @@
 					)
 				)
 			)
-			(property "LCSC Part" "C2798965"
+			(property "LCSC Part" "C266183"
 				(at 0 -20.32 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -5017,10 +5017,22 @@
 					)
 				)
 			)
-			(symbol "PTS645VL83-2LFS_0_1"
+			(symbol "1-1825027-1_0_1"
 				(polyline
 					(pts
-						(xy -2.54 0) (xy -1.27 0) (xy -1.27 0)
+						(xy -5.08 0) (xy -2.54 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -2.29 0.76) (xy 1.78 1.78) (xy 1.78 1.78)
 					)
 					(stroke
 						(width 0)
@@ -5031,20 +5043,8 @@
 					)
 				)
 				(circle
-					(center -1.02 0)
-					(radius 0.25)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy 1.02 0.25) (xy -1.02 1.02)
-					)
+					(center -2.03 0)
+					(radius 0.51)
 					(stroke
 						(width 0)
 						(type default)
@@ -5054,8 +5054,8 @@
 					)
 				)
 				(circle
-					(center 1.02 0)
-					(radius 0.25)
+					(center 2.03 0)
+					(radius 0.51)
 					(stroke
 						(width 0)
 						(type default)
@@ -5066,7 +5066,7 @@
 				)
 				(polyline
 					(pts
-						(xy 1.27 0) (xy 2.54 0) (xy 2.54 0)
+						(xy 5.08 0) (xy 2.54 0)
 					)
 					(stroke
 						(width 0)
@@ -5076,20 +5076,26 @@
 						(type none)
 					)
 				)
-				(polyline
-					(pts
-						(xy 2.54 -2.54) (xy -2.54 -2.54)
+				(pin input line
+					(at 7.62 -2.54 180)
+					(length 5.08)
+					(name "0"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
 					)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type none)
+					(number "0"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
 					)
 				)
-				(pin unspecified line
-					(at -5.08 0 0)
+				(pin input line
+					(at -7.62 0 0)
 					(length 2.54)
 					(name "1"
 						(effects
@@ -5106,8 +5112,8 @@
 						)
 					)
 				)
-				(pin unspecified line
-					(at 5.08 0 180)
+				(pin input line
+					(at 7.62 0 180)
 					(length 2.54)
 					(name "2"
 						(effects
@@ -5117,42 +5123,6 @@
 						)
 					)
 					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at -5.08 -2.54 0)
-					(length 2.54)
-					(name "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin unspecified line
-					(at 5.08 -2.54 180)
-					(length 2.54)
-					(name "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -6231,16 +6201,16 @@
 		(uuid "1e708195-a40f-4419-b3ac-5495107514f4")
 	)
 	(no_connect
+		(at 346.71 162.56)
+		(uuid "2c846e6c-f1dd-4a28-92e2-b75a33961452")
+	)
+	(no_connect
 		(at 251.46 228.6)
 		(uuid "2e343f42-d49f-401a-a1f7-bd550824938d")
 	)
 	(no_connect
 		(at 251.46 185.42)
 		(uuid "309d7472-e689-4ea2-8a95-bcf7a65bd23d")
-	)
-	(no_connect
-		(at 276.86 107.95)
-		(uuid "34a2d751-5d2e-479d-aa5e-8fa58ddbde3e")
 	)
 	(no_connect
 		(at 342.9 87.63)
@@ -6279,10 +6249,6 @@
 		(uuid "66c8d110-07ae-4eb3-8866-ad7755c503aa")
 	)
 	(no_connect
-		(at 276.86 97.79)
-		(uuid "7737b42f-c33d-4177-ba7c-aabf6b940319")
-	)
-	(no_connect
 		(at 101.6 199.39)
 		(uuid "7c1f436f-add5-4bae-affc-cf9b3aba9eaa")
 	)
@@ -6305,6 +6271,10 @@
 	(no_connect
 		(at 251.46 248.92)
 		(uuid "b10613c1-96f3-4ac9-a8b4-b1a2031b199c")
+	)
+	(no_connect
+		(at 156.21 200.66)
+		(uuid "b46a7f9b-4f20-43a2-9608-13322404fc86")
 	)
 	(no_connect
 		(at 342.9 80.01)
@@ -8108,7 +8078,7 @@
 	)
 	(polyline
 		(pts
-			(xy 260.35 115.57) (xy 374.65 115.57)
+			(xy 260.35 119.38) (xy 374.65 119.38)
 		)
 		(stroke
 			(width 0)
@@ -8388,7 +8358,7 @@
 	)
 	(polyline
 		(pts
-			(xy 260.35 24.13) (xy 260.35 115.57)
+			(xy 260.35 24.13) (xy 260.35 119.38)
 		)
 		(stroke
 			(width 0)
@@ -8878,7 +8848,7 @@
 	)
 	(polyline
 		(pts
-			(xy 374.65 115.57) (xy 374.65 24.13)
+			(xy 374.65 119.38) (xy 374.65 24.13)
 		)
 		(stroke
 			(width 0)
@@ -9838,7 +9808,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "11407758-29d3-43d6-908d-c2e8091b8f4d")
@@ -10332,7 +10302,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "RP2350_60QFN_minimal:L_pol_2016"
+		(property "Footprint" "myLib:0806_Polarized"
 			(at 156.21 173.99 0)
 			(hide yes)
 			(show_name no)
@@ -10911,6 +10881,83 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "C3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 279.4 113.03 0)
+		(mirror y)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "404186dd-13e4-4d5c-b672-83110c7aa0a9")
+		(property "Reference" "#PWR032"
+			(at 279.4 119.38 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 279.273 117.4242 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 279.4 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 279.4 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 279.4 113.03 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f92f2e59-29b2-4dc0-909d-41299d05f1bd")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -12242,7 +12289,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "SM03B-SRSS-TB"
+		(property "Value" "BM03B-SRSS-TB(LF)(SN)"
 			(at 326.39 180.34 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12253,7 +12300,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal"
+		(property "Footprint" "Connector_JST:JST_SH_BM03B-SRSS-TB_1x03-1MP_P1.00mm_Vertical"
 			(at 323.85 179.07 0)
 			(hide yes)
 			(show_name no)
@@ -12329,7 +12376,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "FPC-05F-18PH20"
+		(property "Value" "AFC01-S18FCA-00"
 			(at 326.39 72.3899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12340,7 +12387,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "easyeda2kicad:FPC-SMD_18P-P0.50_FPC-05F-18PH20"
+		(property "Footprint" "easyeda2kicad:FPC-SMD_18P-P0.50_JS_AFC01-S18FCA-00"
 			(at 332.74 36.83 0)
 			(hide yes)
 			(show_name no)
@@ -12470,6 +12517,83 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "FPC1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 276.86 113.03 270)
+		(mirror x)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "7a51c0ff-a9e2-4f60-9761-2f914b87513b")
+		(property "Reference" "#PWR037"
+			(at 270.51 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 272.4658 112.903 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 276.86 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 276.86 113.03 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 276.86 113.03 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "19706440-32ee-405e-8e2c-93cd1ebdd7c5")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "#PWR037")
 					(unit 1)
 				)
 			)
@@ -12805,7 +12929,7 @@
 		(fields_autoplaced yes)
 		(uuid "88362b36-5eda-4863-8f82-f2a5e653c0de")
 		(property "Reference" "SW1"
-			(at 156.083 196.0153 90)
+			(at 156.21 195.5799 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12815,8 +12939,8 @@
 				(justify right)
 			)
 		)
-		(property "Value" "SW_Push"
-			(at 156.083 198.5522 90)
+		(property "Value" "PTS815SJM250SMTRLFS"
+			(at 156.21 198.1199 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -12826,7 +12950,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_NO_Vertical_Wuerth_434133025816"
+		(property "Footprint" "Button_Switch_SMD:SW_SPST_PTS810"
 			(at 149.86 196.85 0)
 			(hide yes)
 			(show_name no)
@@ -12954,6 +13078,83 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "J6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 276.86 107.95 270)
+		(mirror x)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "8c01ee93-c507-468b-b235-88baa122f32c")
+		(property "Reference" "#PWR045"
+			(at 270.51 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 272.4658 107.823 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 276.86 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 276.86 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 276.86 107.95 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "af4d43b5-2622-482c-b177-bdca5076f241")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "#PWR045")
 					(unit 1)
 				)
 			)
@@ -13123,7 +13324,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "92e89ae2-845b-45de-a72d-2c67cadc0233")
@@ -13979,127 +14180,6 @@
 		)
 	)
 	(symbol
-		(lib_id "easyeda2kicad:PTS645VL83-2LFS")
-		(at 279.4 102.87 270)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "a8c7ca62-c7a0-41d2-ab9f-ced67a60d6b4")
-		(property "Reference" "SW2"
-			(at 281.94 101.5999 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "PTS645VL83-2 LFS"
-			(at 281.94 104.1399 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "easyeda2kicad:SW-TH_4P-L7.5-W8.5-P4.50"
-			(at 269.24 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.lcsc.com/datasheet/C2798965.pdf"
-			(at 266.7 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 279.4 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "C&K"
-			(at 264.16 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "PTS645VL83-2 LFS"
-			(at 261.62 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC Part" "C2798965"
-			(at 259.08 102.87 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "8b68269c-bbdf-4059-a6cb-b805fbc27ee9")
-		)
-		(pin "1"
-			(uuid "092900ea-7420-496c-89a1-1f35a5bf8fbd")
-		)
-		(pin "3"
-			(uuid "966d1c13-e947-47b3-bc8e-ac669a1e98e0")
-		)
-		(pin "4"
-			(uuid "3bae16c1-8a2a-4b15-846e-100537a5eeb0")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "SW2")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:C")
 		(at 302.26 132.08 0)
 		(unit 1)
@@ -14651,6 +14731,124 @@
 		)
 	)
 	(symbol
+		(lib_id "myLib:1-1825027-1")
+		(at 279.4 105.41 270)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "bc8ed19a-80c2-4672-9648-7d85145b2fae")
+		(property "Reference" "KEY1"
+			(at 281.94 104.1399 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "1-1825027-1"
+			(at 281.94 106.6799 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "easyeda2kicad:KEY-TH_1-1825027-1"
+			(at 269.24 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://lcsc.com/product-detail/Others_TE-Connectivity_1-1825027-1_TE-Connectivity-1-1825027-1_C266183.html"
+			(at 266.7 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 279.4 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "TE Connectivity(泰科电子)"
+			(at 264.16 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "1-1825027-1"
+			(at 261.62 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC Part" "C266183"
+			(at 259.08 105.41 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "0"
+			(uuid "5fb265b7-dea9-4d71-a2bc-941ba09d0d6a")
+		)
+		(pin "1"
+			(uuid "966c1b08-6587-4e33-85e8-bcf4b2b63212")
+		)
+		(pin "2"
+			(uuid "17a505e8-7bc3-47a8-bdae-7ea15f1dbf3b")
+		)
+		(instances
+			(project "embassy_turtle"
+				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
+					(reference "KEY1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:C")
 		(at 279.4 132.08 0)
 		(unit 1)
@@ -15052,7 +15250,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "c3e2ba1b-2c4c-455d-8531-7894698d0105")
@@ -16159,7 +16357,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "f03827e4-4ebb-48c9-a15b-94f9e7f2bbc8")
@@ -16587,83 +16785,6 @@
 			(project "embassy_turtle"
 				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
 					(reference "#PWR027")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 279.4 107.95 0)
-		(mirror y)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "ff2bb03d-c7bf-40d3-a49d-cfda09c9f99a")
-		(property "Reference" "#PWR032"
-			(at 279.4 114.3 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 279.273 112.3442 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 279.4 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 279.4 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 279.4 107.95 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "383f994c-128a-4ecd-b860-d278ab9475fe")
-		)
-		(instances
-			(project "embassy_turtle"
-				(path "/32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
-					(reference "#PWR032")
 					(unit 1)
 				)
 			)
