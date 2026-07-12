@@ -1,4 +1,4 @@
-use embassy_sync::{blocking_mutex::raw::{CriticalSectionRawMutex, ThreadModeRawMutex}, pubsub::{PubSubChannel, Publisher, Subscriber}, signal::Signal};
+use embassy_sync::{blocking_mutex::raw::{CriticalSectionRawMutex}, pubsub::{PubSubChannel, Publisher, Subscriber}, signal::Signal};
 
 use crate::{types::{SensorData, WifiStatus, WifiCommand,DisplayCommand}};
 
@@ -16,6 +16,7 @@ pub type WifiStatusPubSub  = PubSubChannel<CriticalSectionRawMutex, WifiStatus, 
 pub type WifiStatusSub     = Subscriber<'static,CriticalSectionRawMutex, WifiStatus, WIFI_CAP, WIFI_SUB,WIFI_PUB>;
 pub type WifiStatusPub     = Publisher<'static,CriticalSectionRawMutex, WifiStatus, WIFI_CAP, WIFI_SUB,WIFI_PUB>;
 pub type WifiCommandSignal = Signal<CriticalSectionRawMutex, WifiCommand>;
+pub type Core1SuccessSignal = Signal<CriticalSectionRawMutex, bool>;
 
 
 // Sensor PubSub

@@ -43,9 +43,9 @@ const OK_COLOR:  u16         = STATUS_COLOR;
 const ERR_COLOR:  u16        = colors::RED;
 const WARN_COLOR:  u16       = colors::YELLOW;
 const LOG_FONT: &ROMFont     = &fonts::VGA2_8X16;
-
+ 
 #[embassy_executor::task]
-pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, commands: &'static DisplayCommandSignal, mut wifi_status_sub: WifiStatusSub) 
+pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'static, Rgb565>, mut subscriber: SensorSubscriber, display_commands: &'static DisplayCommandSignal, mut wifi_status_sub: Option<WifiStatusSub>) 
 {
     defmt::info!("DISPLAY_TASK: START");
 
@@ -77,7 +77,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
 
 
     // wait for the first command!
-    let mut current_mode = match commands.wait().await
+    let mut current_mode = match display_commands.wait().await
     {
         DisplayCommand::Next(mode) => mode,
         _                          => DisplayMode::Gif(DisplayState::OnEnter),
@@ -87,7 +87,11 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
     let mut frame_it = make_frame_it(current_mode);
 
     let mut latest_sensor_data: Option<SensorData> = None; 
-    let mut latest_wifi_status: WifiStatus         = WifiStatus::Connected; 
+    let mut latest_wifi_status: WifiStatus         = match wifi_status_sub
+    {
+        Some(_) =>  WifiStatus::Connected,
+        None    =>  WifiStatus::Disconnected,
+    }; 
 
     loop 
     {   
@@ -95,13 +99,15 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
         {
             DisplayMode::Sleeping => 
             {
-                match commands.wait().await // Wait for button press, which will send new state
+                match display_commands.wait().await // Wait for button press, which will send new state
                 {
                     DisplayCommand::WakeUp(new_mode) => 
                     {
                         current_mode = new_mode;
                         display.fill(BG_COLOR).await.expect("Could not fill display");
                         display.set_sleep_mode(false).await.expect("Could not wake up");
+                        defmt::info!("Wake up!");
+                        continue;
                     }
                     _ => {}
                 }
@@ -126,7 +132,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                                 frame.draw(&mut fb_gif).expect("Could not draw on framebuffer");
                                 display.draw_color_buf_raw(fb_gif.data(), x, y, w, h).await.expect("Could draw framebuffer on display");
                                 
-                                if let Some(cmd) = commands.try_take()
+                                if let Some(cmd) = display_commands.try_take()
                                 {
                                     current_mode = handle_display_mode(cmd, &mut display).await
                                 }
@@ -157,10 +163,26 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                         {
                             display.draw_text(10, line_def(1), "Awaiting data...", FONT_MEDIUM, colors::CYAN, BG_COLOR).await.expect("Could not draw text");
                         }
-                        if let Some(wifi_status) = wifi_status_sub.try_next_message_pure()
+
+                        // update wifi status, if we chose the wifi option!
+                        if let Some(sub) = wifi_status_sub.as_mut()
                         {
-                            latest_wifi_status = wifi_status;
+                            if let Some(wifi_status) = sub.try_next_message_pure()
+                            {
+                                latest_wifi_status = wifi_status;
+                            }
                         }
+                        // let  _ =  wifi_status_sub.as_ref().inspect(|sub|
+                        // {
+                        //     if let Some(wifi_status) = (*sub).try_next_message_pure()
+                        //     {
+                        //         latest_wifi_status = wifi_status;
+                        //     }
+                        // });
+                        // if let Some(wifi_status) = wifi_status_sub.try_next_message_pure()
+                        // {
+                        //     latest_wifi_status = wifi_status;
+                        // }
                     }
                     DisplayState::Play => 
                     {
@@ -173,6 +195,7 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             buff_uptime.clear();
                             buff_wifi.clear();
 
+
                             write!(buff_probe, "Probe: {:.2}\u{00f8}C  ", sensor_data.onewire).expect("Could not write to string");
                             write!(buff_ext,   "Ext: {:.2}\u{00f8}C  ", sensor_data.ext_temp).expect("Could not write to string");
                             write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
@@ -180,6 +203,8 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
                             // write!(buff_wifi, "WiFi Status: {}", latest_wifi_status).expect("Could not write to string");
                             write!(buff_wifi, "{:?}  ", latest_wifi_status).expect("Could not write to string");
+
+
 
                             let wifi_color = match latest_wifi_status
                             {
@@ -198,31 +223,72 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             display.draw_text(10 + x_wifi, line_def(4) + line_small(2), &buff_wifi, FONT_SMALL,   wifi_color,   BG_COLOR).await.expect("Could not draw text");
                         }
                         
-                        let wifi_cmd_futur = select::select(wifi_status_sub.next_message_pure(),commands.wait());
-
-                        match select::select(get_latest_msg(&mut subscriber), wifi_cmd_futur).await
+                        
+    
+                        #[cfg(feature = "wifi")]
                         {
-                            Either::First(sensor_data)  =>
+                            let wifi_or_display_futur = select::select(wifi_status_sub.as_mut().expect("wifi status must be chosen").next_message_pure(), display_commands.wait());
+                            match select::select(get_latest_msg(&mut subscriber), wifi_or_display_futur).await
                             {
-                                defmt::info!("Display got {:?}", sensor_data);
-                                latest_sensor_data = Some(sensor_data);
-
-                            },
-                            Either::Second(status_cmd) => 
-                            {
-                                match status_cmd
+                                Either::First(sensor_data)  =>
                                 {
-                                    Either::First(status) => {latest_wifi_status = status},
-                                    Either::Second(cmd)   => {current_mode       = handle_display_mode(cmd, &mut display).await},
+                                    defmt::info!("Display got {:?}", sensor_data);
+                                    latest_sensor_data = Some(sensor_data);
+
+                                },
+                                Either::Second(wifi_or_display_cmd) => 
+                                {
+                                    match wifi_or_display_cmd
+                                    {
+                                        Either::First(wifi_cmd)     => {latest_wifi_status = wifi_cmd},
+                                        Either::Second(display_cmd) => {current_mode       = handle_display_mode(display_cmd, &mut display).await},
+                                    }
                                 }
                             }
                         }
+                        #[cfg(not(feature = "wifi"))] 
+                        {
+                            match select::select(get_latest_msg(&mut subscriber), display_commands.wait()).await
+                            {
+                                Either::First(sensor_data)  =>
+                                {
+                                    defmt::info!("Display got {:?}", sensor_data);
+                                    latest_sensor_data = Some(sensor_data);
+
+                                },
+                                Either::Second(display_cmd) => 
+                                {
+                                    current_mode  = handle_display_mode(display_cmd, &mut display).await;
+                                }
+                            }
+                        }
+ 
+
+                       
                     }
                 }
             }
         }
     }
 }
+
+ async fn handle_display_mode(cmd: DisplayCommand, display: &mut MyST7789Display<'_>) -> DisplayMode
+{
+    match cmd 
+    {
+        DisplayCommand::Sleep => 
+        {
+            display.set_sleep_mode(true).await.expect("Could not go to sleep");
+            DisplayMode::Sleeping
+        }
+        DisplayCommand::Next(mode) | DisplayCommand::WakeUp(mode) => 
+        {
+            display.fill(0x0000).await.expect("Could not fill");
+            mode 
+        },
+    }
+}
+
 
 
 pub async fn wifi_init_display(display: &mut MyST7789Display<'_>, wifi_status_display: &mut WifiStatusSub)  
@@ -256,6 +322,18 @@ pub async fn wifi_init_display(display: &mut MyST7789Display<'_>, wifi_status_di
 
 
 
+pub async fn no_wifi_init_display(display: &mut MyST7789Display<'_>)  
+{
+    let pixel_spacing_y = 5_u16;
+    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
+
+    display.draw_text(10, line(0), "Mode: No Wifi!",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+     
+    display.draw_text(10, line(2), "Nothing to do :)!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
+    display.draw_text(10, line(3), "                 ",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+}
+
+
 pub async fn wait_for_ip_display(display: &mut MyST7789Display<'_>, stack: &embassy_net::Stack<'_>)
 {
     let pixel_spacing_y = 5_u16;
@@ -273,22 +351,6 @@ pub async fn wait_for_ip_display(display: &mut MyST7789Display<'_>, stack: &emba
     Timer::after_secs(3).await;
 }
 
- async fn handle_display_mode(cmd: DisplayCommand, display: &mut MyST7789Display<'_>) -> DisplayMode
-{
-    match cmd 
-    {
-        DisplayCommand::Sleep => 
-        {
-            display.set_sleep_mode(true).await.expect("Could not go to sleep");
-            DisplayMode::Sleeping
-        }
-        DisplayCommand::Next(mode) | DisplayCommand::WakeUp(mode) => 
-        {
-            display.fill(0x0000).await.expect("Could not fill");
-            mode 
-        },
-    }
-}
 
 
 

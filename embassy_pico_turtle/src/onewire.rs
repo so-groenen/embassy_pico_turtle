@@ -181,8 +181,10 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
             Some(_) => 
             {
                 // Start new communication to match address then ask to measure temp
-                self.onewire.reset().await;
-
+                if !self.onewire.reset().await
+                {
+                    return Err(OneWireError::NoDevice);
+                }
                 // 750 ms delay required for default 12-bit resolution.
                 // pull up so as to feed electricity via the data line and use OneWire internal capacitor
                 self.onewire.write_bytes_pullup(&[Commands::SkipROM as u8, Commands::ConvertT as u8], self.conversion_time).await;
@@ -213,7 +215,11 @@ impl<'a, PIO: Instance, const SM: usize> OneWire<'a, PIO, SM>
             Some(_) => 
             {
                 // Start new communication to match address then ask to measure temp
-                self.onewire.reset().await;
+                if !self.onewire.reset().await
+                {
+                    return Err(OneWireError::NoDevice);
+                }
+
                 self.onewire.write_bytes(&[Commands::SkipROM as u8, Commands::ConvertT as u8]).await;  
                 Timer::after(self.conversion_time).await;
  

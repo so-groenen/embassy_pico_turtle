@@ -9,10 +9,11 @@ publish = false
  
 
 [features]
-default = ["use-config-file"]
+default = ["use-config-file","wifi"]
 use-config-file = []
 defmt = []
 debug_disconnect = []
+wifi = []
 
 [dependencies]
 embassy-embedded-hal = { version = "0.6.0",  features = ["defmt"] }

@@ -47,7 +47,7 @@ use static_cell::StaticCell;
 use embassy_rp::clocks::RoscRng;
 use tinygif::{Gif};
 use crate::adc_core_temp_sensor::AdcCoreTempSensor;
-use crate::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub};
+use crate::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub};
 use crate::htu21d::Htu21d;
 use crate::onewire::OneWire;
 use crate::types::{ WifiCommand};
@@ -147,17 +147,25 @@ async fn main(spawner0: Spawner)
 // Button:
     let button   = Input::new(p.PIN_15, gpio::Pull::Up);
 
-
 // SPI LCD-TFT Display:
-
+ 
     let mut config   = spi::Config::default();
     config.frequency = clocks::clk_sys_freq()/8; //155/4 MHz 
     config.polarity  = spi::Polarity::IdleHigh;
     config.phase     = spi::Phase::CaptureOnSecondTransition;
-    
+
+    // Prototype color code:
+    // SCK  [GPIO 6 (9)]:  Yellow/Orange
+    // MOSI [GPIO 7 (10)]: White
+    // DC   [GPIO 9 (12)]: Brown/Red 
+    // CS   [GPIO 5 (7)]:  Blue
+    // BL   [GPIO 4 (6)]:  Green
+
+
     // TODO: Change pins to accomodate PCB layout
     let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
   
+
     let reset_pin = NoPin::new();
     let dc_pin    = Output::new(p.PIN_9, Level::High);
     let cs_pin    = Output::new(p.PIN_5, Level::High);
@@ -178,83 +186,95 @@ async fn main(spawner0: Spawner)
     display.fill(display_task::BG_COLOR).await.expect("Could not fill display");
 
 
-// cyw43 wifi setup, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
-
-    let pwr        = Output::new(p.PIN_23, Level::Low);
-    let cs         = Output::new(p.PIN_25, Level::High);
-    let mut pio0   = Pio::new(p.PIO0, Irqs);
-
-    let piospi     = PioSpi::new(
-        &mut pio0.common,
-        pio0.sm0,
-        // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
-        // See: https://github.com/embassy-rs/embassy/issues/3960.
-        RM2_CLOCK_DIVIDER,
-        pio0.irq0,
-        cs,
-        p.PIN_24,
-        p.PIN_29,
-        dma::Channel::new(p.DMA_CH0, Irqs),
-    );
-    static STATE: StaticCell<cyw43::State> = StaticCell::new();
-    let state = STATE.init(cyw43::State::new());
-    let (net_device, mut control, runner) = cyw43::new(state, pwr, piospi, fw, nvram).await;
-
-
-
-
-    spawner0.spawn(unwrap!(cyw43_task(runner)));
-
-    control.init(clm).await;
-    control
-        .set_power_management(cyw43::PowerManagementMode::None)
-        .await;
-
-
-// Setup DHCP config for dynamic IP
-    let mut config            = DhcpConfig::default();
-    config.max_lease_duration = Some(Duration::from_secs(60*60*24)); //Ensure we stay connected! Otherwise we need to reconnect, which we need to handle more cleanly.
-    let config = Config::dhcpv4(config);
-    let seed   = rng.next_u64();
- 
-// Setup network stack
-    static RESOURCES: StaticCell<StackResources<7>> = StaticCell::new();
-    let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
-
-    defmt::info!("Spawning net task");
-    spawner0.spawn(unwrap!(net_task(runner)));
-
- 
-// Start Wifi task, Start Wifi & wait for IP:
-    let wifi_status_pub      = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
-    let mut wifi_display_sub = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1");
-    let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
-
-    let controller = WifiController::new(WifiConfig::new(), control, wifi_status_pub);
-    spawner0.spawn(unwrap!(wifi_task(controller, &WIFI_COMMAND_SIGNAL)));
     
-    
-    WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
-    
-    
-    display_task::wifi_init_display(&mut display, &mut wifi_display_sub).await;
-    defmt::info!("Join success!");
-
-    display_task::wait_for_ip_display(&mut display, &stack).await;
-    defmt::info!("Stack is up!");
-
-
-//Launch all other tasks
+// Setup publish-subscribe data structure
     let sensor_pub         = SENSOR_PUBSUB.publisher().expect("Could not create publisher");
     let sensor_mqtt_sub    = SENSOR_PUBSUB.subscriber().expect("Could not create mqtt subscriber");
     let sensor_display_sub = SENSOR_PUBSUB.subscriber().expect("Could not create display subscriber");
+    let mut wifi_display_sub: Option<WifiStatusSub> = None;
+
+//If wifi: launch network tasks on core0!
+
+    #[cfg(feature = "wifi")]
+    {
+        // cyw43 wifi setup, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
+
+        let pwr        = Output::new(p.PIN_23, Level::Low);
+        let cs         = Output::new(p.PIN_25, Level::High);
+        let mut pio0   = Pio::new(p.PIO0, Irqs);
+        
+        let piospi     = PioSpi::new(
+            &mut pio0.common,
+            pio0.sm0,
+            // SPI communication won't work if the speed is too high, so we use a divider larger than `DEFAULT_CLOCK_DIVIDER`.
+            // See: https://github.com/embassy-rs/embassy/issues/3960.
+            RM2_CLOCK_DIVIDER,
+            pio0.irq0,
+            cs,
+            p.PIN_24,
+            p.PIN_29,
+            dma::Channel::new(p.DMA_CH0, Irqs),
+        );
+        static STATE: StaticCell<cyw43::State> = StaticCell::new();
+        let state = STATE.init(cyw43::State::new());
+        let (net_device, mut control, runner) = cyw43::new(state, pwr, piospi, fw, nvram).await;
 
 
-    // keep mqtt along wifi tasks on core0:
-    spawner0.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
+        spawner0.spawn(unwrap!(cyw43_task(runner)));
 
-    // execute everything else (sensors, ui & display) on core1:
+        control.init(clm).await;
+        control
+            .set_power_management(cyw43::PowerManagementMode::None)
+            .await;
+
+
+    // Setup DHCP config for dynamic IP
+        let mut config            = DhcpConfig::default();
+        config.max_lease_duration = Some(Duration::from_secs(60*60*24)); //Ensure we stay connected! Otherwise we need to reconnect, which we need to handle more cleanly.
+        let config = Config::dhcpv4(config);
+        let seed   = rng.next_u64();
+    
+    // Setup network stack
+        static RESOURCES: StaticCell<StackResources<7>> = StaticCell::new();
+        let (stack, runner) = embassy_net::new(net_device, config, RESOURCES.init(StackResources::new()), seed);
+
+        defmt::info!("Spawning net task");
+        spawner0.spawn(unwrap!(net_task(runner)));
+
  
+    // Start Wifi task, Start Wifi & wait for IP:
+        let wifi_status_pub      = WIFI_STATUS.publisher().expect("Could not create wifi status publisher");
+        wifi_display_sub         = Some(WIFI_STATUS.subscriber().expect("Could not create wifi status sub 1"));
+        let wifi_mqtt_sub        = WIFI_STATUS.subscriber().expect("Could not create wifi status sub 2");
+
+        let controller = WifiController::new(WifiConfig::new(), control, wifi_status_pub);
+        spawner0.spawn(unwrap!(wifi_task(controller, &WIFI_COMMAND_SIGNAL)));
+        
+        
+        WIFI_COMMAND_SIGNAL.signal(WifiCommand::Connect);
+        
+        
+        display_task::wifi_init_display(&mut display, &mut wifi_display_sub.as_mut().unwrap()/*We already expect it to be here*/).await;
+        defmt::info!("Join success!");
+
+        display_task::wait_for_ip_display(&mut display, &stack).await;
+        defmt::info!("Stack is up!");
+
+        spawner0.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
+    }
+
+    // if NOT wifi: Spawn LCD task on core 0, rest on core 1.
+    
+    #[cfg(not(feature = "wifi"))]
+    {
+        display_task::no_wifi_init_display(&mut display).await;
+        Timer::after_secs(5).await;
+        spawner0.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
+    }
+
+
+//Launch all other tasks
+  
     spawn_core1(
         p.CORE1,
         // !! core1 stack size must accomodate a gif frame !!
@@ -266,8 +286,10 @@ async fn main(spawner0: Spawner)
             {
                 spawner1.spawn(unwrap!(ui_button_task(button, &DISPLAY_COMMANDS)));
                 spawner1.spawn(unwrap!(sensor_task(sensor_pub, htu21, onewire, core_temp_sensor)));
-                spawner1.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
-
+                #[cfg(feature = "wifi")]
+                {
+                    spawner1.spawn(unwrap!(display_task(display, turtle_gif, sensor_display_sub, &DISPLAY_COMMANDS, wifi_display_sub)));             
+                }
                 CORE1_SUCCESS.signal(true);
             });
         },
