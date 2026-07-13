@@ -1,30 +1,28 @@
 #![no_std]
 #![no_main]
-#![feature(int_roundings)]
-
-mod modules;
+ 
 
 // wifi password 
-use modules::wifi_config::WifiConfig;
+use embassy_pico_turtle::modules::wifi_config::WifiConfig;
 
 
 // hardware
-use modules::adc_core_temp_sensor::AdcCoreTempSensor;
-use modules::htu21d::Htu21d;
-use modules::onewire::OneWire;
+use embassy_pico_turtle::modules::adc_core_temp_sensor::AdcCoreTempSensor;
+use embassy_pico_turtle::modules::htu21d::Htu21d;
+use embassy_pico_turtle::modules::onewire::OneWire;
 
 // Tasks:
-use modules::mqtt_task::mqtt_task;
-use modules::sensor_task::sensor_task;
-use modules::ui_task::ui_button_task;
-use modules::display_task::display_task;
-use modules::display_task;
+use embassy_pico_turtle::modules::mqtt_task::mqtt_task;
+use embassy_pico_turtle::modules::sensor_task::sensor_task;
+use embassy_pico_turtle::modules::ui_task::ui_button_task;
+use embassy_pico_turtle::modules::display_task::display_task;
+use embassy_pico_turtle::modules::display_task;
 
 
 // // utilities
-use modules::types::{ WifiCommand};
-use modules::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub}; 
-use modules::wifi_task::{WifiController, wifi_task};
+use embassy_pico_turtle::modules::types::{ WifiCommand};
+use embassy_pico_turtle::modules::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub}; 
+use embassy_pico_turtle::modules::wifi_task::{WifiController, wifi_task};
 
 
 

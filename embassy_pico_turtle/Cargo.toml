@@ -15,6 +15,11 @@ defmt = []
 debug_disconnect = []
 wifi = []
 
+# Hello PCB test configs
+test_lcd = []
+test_sensors = []
+use_pcb = []
+
 [dependencies]
 embassy-embedded-hal = { version = "0.6.0",  features = ["defmt"] }
 embassy-sync = { version = "0.8.0",  features = ["defmt"] }

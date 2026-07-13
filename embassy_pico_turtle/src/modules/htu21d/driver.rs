@@ -39,6 +39,7 @@ pub enum Htu21Errors
 {
     I2cErr(i2c::Error),
     CheckSumErr,
+    Inactive,
     TimeOutErr,
 }
 
@@ -103,6 +104,11 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
 
     pub async fn read_async_temp(&mut self, timeout: Duration) -> Result<f32, Htu21Errors>
     {
+        if !self.is_active 
+        {
+            return Err(Htu21Errors::Inactive);
+        }
+
         let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerTempHold as u8], &mut self.buff);
 
         match embassy_time::with_timeout(timeout, fut).await
@@ -131,7 +137,11 @@ impl<'a,T> Htu21d<'a,T> where  T: i2c::Instance
     }
     pub async fn read_async_humidity(&mut self, timeout: Duration) -> Result<f32, Htu21Errors>
     {
- 
+        if !self.is_active 
+        {
+            return Err(Htu21Errors::Inactive);
+        }
+
         let fut = self.i2c.write_read_async(HTU21D_ADDR, [Commands::TriggerHmdtyHold as u8], &mut self.buff);
 
         match embassy_time::with_timeout(timeout, fut).await
