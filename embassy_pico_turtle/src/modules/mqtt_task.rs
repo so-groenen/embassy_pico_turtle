@@ -1,5 +1,8 @@
 use core::net::{ SocketAddr};
 
+use crate::modules::{channels::{SensorSubscriber, WifiCommandSignal, WifiStatusSub}, types::{WifiCommand, WifiStatus}};
+
+
 use embassy_futures::select::Either;
 use embassy_net::{IpAddress, IpEndpoint, Ipv4Address, tcp::{self, client::{TcpClient, TcpClientState, TcpConnection}}};
 use embassy_time::{Timer};
@@ -8,7 +11,6 @@ use embedded_nal_async::TcpConnect;
 use rust_mqtt::{Bytes, buffer::BumpBuffer, client::{Client, MqttError, event::Event, options::{ConnectOptions, PublicationOptions, SubscriptionOptions, TopicReference}}, config::SessionExpiryInterval, types::{MqttBinary, MqttString, TopicName}};
 use static_cell::StaticCell;
 
-use crate::{channels::{SensorSubscriber, WifiCommandSignal, WifiStatusSub}, types::{WifiCommand, WifiStatus}};
 
 
 #[derive(defmt::Format)]

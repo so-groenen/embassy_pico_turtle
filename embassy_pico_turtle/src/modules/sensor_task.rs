@@ -2,7 +2,7 @@ use embassy_rp::peripherals::{I2C0, PIO1};
 use embassy_time::{Duration, Instant, Timer};
 use num_traits::float::FloatCore;
 
-use crate::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::{Resolution, OneWire}, types::SensorData};
+use crate::modules::{adc_core_temp_sensor::AdcCoreTempSensor, channels::SensorPublisher, htu21d::Htu21d, onewire::{Resolution, OneWire}, types::SensorData};
 
 
 const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(2);

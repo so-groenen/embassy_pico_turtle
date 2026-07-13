@@ -2,7 +2,7 @@ use embassy_futures::select::{self, Either};
 use embassy_rp::gpio::Input;
 use embassy_time::{Duration, Timer};
 
-use crate::{channels::DisplayCommandSignal, types::{DisplayCommand, DisplayMode, DisplayState}};
+use crate::modules::{channels::DisplayCommandSignal, types::{DisplayCommand, DisplayMode, DisplayState}};
 
 
 const DISPLAY_SLEEP_TIME: Duration = Duration::from_secs(15);

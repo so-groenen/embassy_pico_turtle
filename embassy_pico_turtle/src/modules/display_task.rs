@@ -1,3 +1,7 @@
+use crate::modules::channels::{DisplayCommandSignal,SensorSubscriber, WifiStatusSub};
+use crate::modules::types::{DisplayCommand, DisplayMode, SensorData, DisplayState, WifiStatus};
+
+
 use embassy_futures::select; 
 use core::fmt::{Write};
 use defmt::{self};
@@ -15,8 +19,6 @@ use embassy_rp::gpio::{Output};
 use embassy_rp::peripherals::{SPI0};
 use embassy_time::{Timer};
 use tinygif::{FrameIterator, Gif};
-use crate::channels::{DisplayCommandSignal,SensorSubscriber, WifiStatusSub};
-use crate::types::{DisplayCommand, DisplayMode, SensorData, DisplayState, WifiStatus};
 use {defmt_rtt as _, panic_probe as _};
 
   
@@ -201,17 +203,8 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             write!(buff_hmdty, "Hmdty: {:.2}%  ", sensor_data.humidity).expect("Could not write to string");
                             write!(buff_core, "Core: {:.2}\u{00f8}C  ", sensor_data.core).expect("Could not write to string");
                             write!(buff_uptime, "Up: {}", sensor_data.uptime).expect("Could not write to string");
-                            // write!(buff_wifi, "WiFi Status: {}", latest_wifi_status).expect("Could not write to string");
-                            write!(buff_wifi, "{:?}  ", latest_wifi_status).expect("Could not write to string");
 
-
-
-                            let wifi_color = match latest_wifi_status
-                            {
-                                WifiStatus::Connected                        => OK_COLOR,
-                                WifiStatus::Timeout | WifiStatus::Connecting => WARN_COLOR,
-                                _ => ERR_COLOR,
-                            };
+     
 
                             // display_ref.draw_text(10, line_def(0), "Ext. sensors:", FONT_DEFAULT, colors::RED, BG_COLOR).await.expect("Could not draw text");
                             display.draw_text(10, line_def(1),                 &buff_probe[..],     FONT_DEFAULT, SENSOR_COLOR, BG_COLOR).await.expect("Could not draw text");
@@ -219,8 +212,20 @@ pub async fn display_task(mut display: MyST7789Display<'static>, gif: Gif<'stati
                             display.draw_text(10, line_def(3),                 &buff_hmdty[..],     FONT_DEFAULT, SENSOR_COLOR, BG_COLOR).await.expect("Could not draw text");
                             display.draw_text(10, line_def(4) + line_small(0), &buff_core[..],      FONT_SMALL,   STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
                             display.draw_text(10, line_def(4) + line_small(1), &buff_uptime[..],    FONT_SMALL,   STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
-                            display.draw_text(10, line_def(4) + line_small(2), &wifi_status,        FONT_SMALL,   STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
-                            display.draw_text(10 + x_wifi, line_def(4) + line_small(2), &buff_wifi, FONT_SMALL,   wifi_color,   BG_COLOR).await.expect("Could not draw text");
+                            
+                            #[cfg(feature = "wifi")]
+                            {
+                                write!(buff_wifi, "{:?}  ", latest_wifi_status).expect("Could not write to string");
+                                let wifi_color = match latest_wifi_status
+                                {
+                                    WifiStatus::Connected                        => OK_COLOR,
+                                    WifiStatus::Timeout | WifiStatus::Connecting => WARN_COLOR,
+                                    _ => ERR_COLOR,
+                                };
+                                display.draw_text(10, line_def(4) + line_small(2), &wifi_status,        FONT_SMALL,   STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+                                display.draw_text(10 + x_wifi, line_def(4) + line_small(2), &buff_wifi, FONT_SMALL,   wifi_color,   BG_COLOR).await.expect("Could not draw text");
+                            }
+                        
                         }
                         
                         
@@ -325,12 +330,11 @@ pub async fn wifi_init_display(display: &mut MyST7789Display<'_>, wifi_status_di
 pub async fn no_wifi_init_display(display: &mut MyST7789Display<'_>)  
 {
     let pixel_spacing_y = 5_u16;
-    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + LOG_FONT.get_height() as u16)};
+    let line      = |n: u16| -> u16 {pixel_spacing_y + n*(pixel_spacing_y + FONT_DEFAULT.get_height() as u16)};
 
-    display.draw_text(10, line(0), "Mode: No Wifi!",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+    display.draw_text(10, line(0), "Mode: No Wifi!",  FONT_DEFAULT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
      
-    display.draw_text(10, line(2), "Nothing to do :)!",  LOG_FONT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
-    display.draw_text(10, line(3), "                 ",  LOG_FONT, LOG_STATUS_COLOR, BG_COLOR).await.expect("Could not draw text");
+    display.draw_text(10, line(2), "Nothing to do :)!",  FONT_DEFAULT, OK_COLOR, BG_COLOR).await.expect("Could not draw text");
 }
 
 

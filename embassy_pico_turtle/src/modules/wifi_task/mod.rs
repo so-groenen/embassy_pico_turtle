@@ -1,5 +1,5 @@
 use embassy_time::Duration;
-use crate::{channels::WifiCommandSignal, types::WifiCommand};
+use crate::modules::{channels::WifiCommandSignal, types::WifiCommand};
 
 pub mod wifi_controller; 
 pub use wifi_controller::WifiController;

@@ -2,9 +2,9 @@ use cyw43::JoinOptions;
 use embassy_futures::select::Either;
 use embassy_time::{Duration, Timer};
 
-use crate::wifi_config::WifiConfig;
-use crate::types::WifiStatus;
-use crate::channels::WifiStatusPub;
+use crate::modules::wifi_config::WifiConfig;
+use crate::modules::types::WifiStatus;
+use crate::modules::channels::WifiStatusPub;
 
 pub struct WifiController<'a>
 {

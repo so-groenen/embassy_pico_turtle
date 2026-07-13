@@ -2,35 +2,36 @@
 #![no_main]
 #![feature(int_roundings)]
 
+mod modules;
+
+// wifi password 
+use modules::wifi_config::WifiConfig;
+
 
 // hardware
-mod onewire;
-mod htu21d;
-mod adc_core_temp_sensor;
+use modules::adc_core_temp_sensor::AdcCoreTempSensor;
+use modules::htu21d::Htu21d;
+use modules::onewire::OneWire;
 
 // Tasks:
-mod mqtt_task;
-mod wifi_task;
-mod ui_task;
-mod sensor_task;  
-mod display_task;
+use modules::mqtt_task::mqtt_task;
+use modules::sensor_task::sensor_task;
+use modules::ui_task::ui_button_task;
+use modules::display_task::display_task;
+use modules::display_task;
 
-use crate::mqtt_task::mqtt_task;
-use crate::sensor_task::sensor_task;
-use crate::ui_task::ui_button_task;
-use crate::display_task::display_task;
 
-// utilities
-mod channels;
-mod types;
-mod wifi_config;
- 
+// // utilities
+use modules::types::{ WifiCommand};
+use modules::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub}; 
+use modules::wifi_task::{WifiController, wifi_task};
+
+
 
 use embassy_rp::multicore::spawn_core1;
 use embassy_rp::spi::Spi;
 use embassy_rp::{clocks, gpio, i2c, multicore, spi};
 use defmt::{self, unwrap};
-use crate::wifi_config::{ WifiConfig};
 use embassy_rp::adc::Adc;
 use embassy_rp_st7789::st7789::{NoPin, Rotation, ST7789Display};
 use embedded_graphics::pixelcolor::Rgb565;
@@ -46,18 +47,13 @@ use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;
 use embassy_rp::clocks::RoscRng;
 use tinygif::{Gif};
-use crate::adc_core_temp_sensor::AdcCoreTempSensor;
-use crate::channels::{Core1SuccessSignal, DisplayCommandSignal, SensorPubSub, WifiCommandSignal, WifiStatusPubSub, WifiStatusSub};
-use crate::htu21d::Htu21d;
-use crate::onewire::OneWire;
-use crate::types::{ WifiCommand};
+
 use {defmt_rtt as _, panic_probe as _};
  
   
 
 
 
-use crate::wifi_task::{WifiController, wifi_task};
 
 
 
@@ -194,7 +190,6 @@ async fn main(spawner0: Spawner)
     let mut wifi_display_sub: Option<WifiStatusSub> = None;
 
 //If wifi: launch network tasks on core0!
-
     #[cfg(feature = "wifi")]
     {
         // cyw43 wifi setup, using PIO State Machine, emulating SPI: Does everything without the CPU, only PIO + DMA!
@@ -263,8 +258,8 @@ async fn main(spawner0: Spawner)
         spawner0.spawn(unwrap!(mqtt_task(stack, sensor_mqtt_sub, wifi_mqtt_sub, &WIFI_COMMAND_SIGNAL)));
     }
 
+
     // if NOT wifi: Spawn LCD task on core 0, rest on core 1.
-    
     #[cfg(not(feature = "wifi"))]
     {
         display_task::no_wifi_init_display(&mut display).await;
