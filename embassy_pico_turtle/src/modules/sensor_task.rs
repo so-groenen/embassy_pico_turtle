@@ -44,14 +44,13 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
     if let Err(e) = onewire.scan().await
     {
         defmt::error!("*SENSOR_TASK: Probe disconnected: {:?}", e);
-        return;
     }
     defmt::info!("*SENSOR_TASK: onewire init success");
 
     match onewire.get_resolution().await // This will automatically set the conversion timer to match the resolution. By default: 12bit => 750ms
     {
         Ok(res) => defmt::info!("SENSOR_TASK: OneWire Resolution: {:?}", res),
-        Err(e)  => defmt::warn!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
+        Err(e)  => defmt::error!("SENSOR_TASK: OneWire Resolution fail: {:?}", e),
     }
 
     
@@ -59,12 +58,12 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
     {   
         let onewire_temp = onewire.read_async_temp().await.unwrap_or_else(|e|
         {
-            defmt::warn!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
+            defmt::error!("*SENSOR_TASK: Probe (One wire)  temperature error: {:?}",e);
             SENSOR_ERRVAL
         });
         let core_temp    = core_temp_sensor.read_async_temp().await.unwrap_or_else(|e|
         {
-            defmt::warn!("*SENSOR_TASK: Core (ADC): temperature error: {:?}",e);
+            defmt::error!("*SENSOR_TASK: Core (ADC): temperature error: {:?}",e);
             SENSOR_ERRVAL
 
         });
@@ -73,13 +72,13 @@ pub async fn sensor_task(publisher: SensorPublisher, mut htu21: Htu21d<'static, 
             Ok(value) => value,
             Err(e) =>  
             {
-                defmt::warn!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
+                defmt::error!("*SENSOR_TASK: External (I2C) temperature error: {:?}",e);
                 if !htu21.is_active()
                 {
                     match htu21.init(I2C_TIMEOUT).await
                     {
                         Ok(_) =>   defmt::info!("HTU21 init trial success"),
-                        Err(e) =>  defmt::warn!("HTU21 init trial fail: {:?}", e ),
+                        Err(e) =>  defmt::error!("HTU21 init trial fail: {:?}", e ),
                     }
                 }
                 SENSOR_ERRVAL

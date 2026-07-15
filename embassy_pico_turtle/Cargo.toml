@@ -9,7 +9,7 @@ publish = false
  
 
 [features]
-default = ["use-config-file","wifi"]
+default = ["use-config-file"]
 use-config-file = []
 defmt = []
 debug_disconnect = []

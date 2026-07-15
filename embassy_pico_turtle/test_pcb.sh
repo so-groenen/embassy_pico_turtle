@@ -1,11 +1,11 @@
 #! /bin/bash
 
-VALID_ITEMS=("hello" "lcd" "sensors" "all")
+VALID_ITEMS=("hello" "lcd" "sensors" "all" "pcb")
 MATCH=0
 
 usage() {
-    echo "args: "hello", "lcd", "sensors", "all" "
-    echo "Usage: $0 "arg" "
+    echo "args: "hello", "lcd", "sensors", "all" "pcb" "
+    echo "Usage: $0 ("pcb") "arg" "
 }
 
  
@@ -21,27 +21,34 @@ if [[ $MATCH -eq 0 ]]; then
     exit 1
 fi
 
-
 option="--features"
 feature=""
+choice="$1"
 
-case "$1" in
+if [[ "$1" == "pcb" ]]; then
+    echo "using pcb"
+    choice="$2"
+    feature="use_pcb"
+fi
+
+case $choice in
     hello)
         echo "Hello: Testing debug probe"
-        option=""
-        feature=""
+        if [[ $feature != "use_pcb" ]]; then
+            option=""
+        fi
         ;;
     sensors)
         echo "Testing i2c, on chip adc and onewire sensors"
-        feature="test_sensors"
+        feature+=",test_sensors"
         ;;
     lcd)
         echo "Testing st7789 lcd"
-        feature="test_lcd"
+        feature+=",test_lcd"
         ;;
     all)
         echo "Testing debug, st7789 lcd and sensors"
-        feature="test_sensors test_lcd"
+        feature+=",test_sensors,test_lcd"
         ;;
     *)
         usage
@@ -49,5 +56,7 @@ case "$1" in
         ;;
 esac
 
- 
-cargo run --release --bin hello_pcb --no-default-features $option "$feature"
+cmd="cargo run --release --bin hello_pcb --no-default-features $option "$feature""
+echo "Flashing: $cmd"
+$cmd
+

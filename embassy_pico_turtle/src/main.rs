@@ -135,7 +135,10 @@ async fn main(spawner0: Spawner)
     // OneWire in normal mode (rather than parasite mode), using PIO State Machine 
     let mut pio1 = Pio::new(p.PIO1, Irqs);
 
-    // TODO MOVING TO GPIO 10 or 11 for cleaner PCB design!!
+    #[cfg(feature = "use_pcb")]
+    let onewire  = OneWire::new(p.PIN_2, &mut pio1.common, pio1.sm1);
+
+    #[cfg(not(feature = "use_pcb"))]
     let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
 
 // Button:
@@ -157,24 +160,70 @@ async fn main(spawner0: Spawner)
 
 
     // TODO: Change pins to accomodate PCB layout
-    let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
+    // let spi = Spi::new_txonly(p.SPI0, p.PIN_6, p.PIN_7, p.DMA_CH1, Irqs, config);
   
 
-    let reset_pin = NoPin::new();
-    let dc_pin    = Output::new(p.PIN_9, Level::High);
-    let cs_pin    = Output::new(p.PIN_5, Level::High);
-    let bl_pin    = Output::new(p.PIN_4, Level::High);
+
+
+
+
+    // PCB:
+    // SCK  -> GPIO 6
+    // MOSI -> GPIO 7
+    // RST  -> GPIO 10
+    // DC   -> GPIO 9
+    // CS   -> GPIO 11 /!\
+    // BL   -> GPIO 4
+
+    // Prototype color code:
+    // SCK  [GPIO 6 (9)]:  Yellow/Orange
+    // MOSI [GPIO 7 (10)]: White
+    // DC   [GPIO 9 (12)]: Brown/Red 
+    // CS   [GPIO 5 (7)]:  Blue
+    // BL   [GPIO 4 (6)]:  Green
+
+    let sck_pin   = p.PIN_6;  
+    let mosi_pin  = p.PIN_7;
+    let _rest_pin = p.PIN_10; //unused
+    let dc_pin    =  p.PIN_9;
+    let bl_pin    =  p.PIN_4;
+
+    #[cfg(feature = "use_pcb")]
+    let cs_pin   =  p.PIN_11;
+    #[cfg(not(feature = "use_pcb"))]
+    let cs_pin   =  p.PIN_5;
+
+    // TODO: Change pins to accomodate PCB layout
+    let spi = Spi::new_txonly(p.SPI0, sck_pin, mosi_pin, p.DMA_CH1, Irqs, config);
 
     let mut display = ST7789Display::new(
-        reset_pin,
-        dc_pin, 
-        cs_pin, 
-        bl_pin,
+        NoPin::new()/* Reset unused*/,
+        Output::new(dc_pin, Level::High), 
+        Output::new(cs_pin, Level::High), 
+        Output::new(bl_pin, Level::High),
         spi, 
         display_task::DISPLAY_WIDTH as u16, 
         display_task::DISPLAY_HEIGHT as u16, 
-        Rotation::Landscape)
-    .await.expect("Could not create Display instance");
+        Rotation::InvertedLandscape).await.expect("Could not create Display instance");
+
+
+
+
+    // let reset_pin = NoPin::new();
+    // let dc_pin    = Output::new(p.PIN_9, Level::High);
+    // let cs_pin    = Output::new(p.PIN_5, Level::High);
+    // let bl_pin    = Output::new(p.PIN_4, Level::High);
+
+    // let mut display = ST7789Display::new(
+    //     reset_pin,
+    //     dc_pin, 
+    //     cs_pin, 
+    //     bl_pin,
+    //     spi, 
+    //     display_task::DISPLAY_WIDTH as u16, 
+    //     display_task::DISPLAY_HEIGHT as u16, 
+    //     Rotation::Landscape)
+    // .await.expect("Could not create Display instance");
 
     
     display.fill(display_task::BG_COLOR).await.expect("Could not fill display");

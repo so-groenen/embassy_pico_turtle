@@ -41,13 +41,13 @@ async fn button_task(mut button: gpio::Input<'static>) -> !
     loop 
     {
         button.wait_for_low().await;
-        Timer::after_millis(100).await;
-        defmt::info!("Hello From Button!");
+        Timer::after_millis(250).await;
+        defmt::info!("Hello From button task!");
     }
 }
  
 const SENSOR_DELAY_TIME:  Duration = Duration::from_secs(2);
-const I2C_TIMEOUT:  Duration       = Duration::from_millis(500);
+const I2C_TIMEOUT:  Duration       = Duration::from_millis(1000);
 const PIO_STATEMACHINE: usize      = 1;
 pub const SENSOR_ERRVAL: f32       = f32::MIN;
 
@@ -240,7 +240,7 @@ const LCD_WIDTH: u16  = 240;
         spi, 
         LCD_WIDTH, 
         LCD_HEIGHT, 
-        Rotation::Landscape).await.expect("Could not create Display instance");
+        Rotation::InvertedLandscape).await.expect("Could not create Display instance");
 
     let font       = embassy_rp_st7789::fonts::VGA1_16X32;
     let bg_color   = embassy_rp_st7789::colors::CYAN;
@@ -249,7 +249,7 @@ const LCD_WIDTH: u16  = 240;
     let y = 100;
 
     display.fill(bg_color).await.expect("Could not fill display");
-    display.draw_text(x, y, "Hello, World", &font, font_color, bg_color).await.expect("Could not write");
+    display.draw_text(x, y, "Hello, Turtle", &font, font_color, bg_color).await.expect("Could not write");
 }
 
     spawner0.spawn(unwrap!(button_task(button)));
