@@ -714,7 +714,7 @@
         "uuid": "32b9c581-f579-4ba6-8d3f-a657d0dc0bbe"
       }
     ],
-    "used_designators": "#PWR32,#PWR37,#PWR45,KEY1",
+    "used_designators": "",
     "variants": []
   },
   "sheets": [
