@@ -5,6 +5,10 @@ WORK IN PROGRESS
 <img src="misc/pcb.png" alt="PCB" width="500">
 <!-- ![Description of image](images/image-name.png) -->
 
+<p align="center">
+  <video src="https://github.com/user-attachments/assets/b56114ea-8122-4390-82ba-63523f28577a" width="50%" controls></video>
+</p>
+
 
 ## Overview
 
@@ -32,9 +36,9 @@ This turtle tank controller:
 
 * RP2350 Microcontroller
 * Push button
-* OneWire Probe 
-* ST7789 LCD-TFT
-* HTU21d Temperature & Humidity I²C breakout sensor  
+* DS18B20 OneWire Probe 
+* ST7789 LCD-TFT with 18 pin 0.5mm pitch FPC connector (ex. Adafruit EYESPI)
+* HTU21d Temperature & Humidity I²C sensor which include pull-up resistors  
 * OPTIONAL: Raspberry Pi RM2 WiFi Module
 
 
