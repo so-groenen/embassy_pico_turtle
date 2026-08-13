@@ -2,6 +2,10 @@
 
 WORK IN PROGRESS
 
+<img src="misc/pcb.png" alt="PCB" width="500">
+<!-- ![Description of image](images/image-name.png) -->
+
+
 ## Overview
 
 This turtle tank controller:
@@ -24,6 +28,17 @@ This turtle tank controller:
 3D printed enclosure design with FreeCAD:
 * **TO BE FINISHED** 
 
+## Hardware
+
+* RP2350 Microcontroller
+* Push button
+* OneWire Probe 
+* ST7789 LCD-TFT
+* HTU21d Temperature & Humidity I²C breakout sensor  
+* OPTIONAL: Raspberry Pi RM2 WiFi Module
+
+
+<!-- ## Usage using breadboard -->
 
 ## Firmware 
 
@@ -39,12 +54,13 @@ The firmware also makes use of the rp2350 dual-core:
 * Core1: 
     * Sensor tasks
     * TFT-LCD tasks
-
+    * Button task
 #### Without WiFi:
 * core0:
     * TFT-LCD tasks
 * Core1: 
     * Sensor tasks
+    * Button task
 
 State synchronization and inter task communication is mostly done using Embassy's synchronization primitives like **signals** and **Publish-Subscribe channels**. 
 
