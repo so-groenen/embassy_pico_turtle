@@ -17,7 +17,12 @@ use embassy_rp::{adc, bind_interrupts, dma};
 use embassy_time::{Duration, Ticker, Timer};
 
 
+// #[cfg(feature = "uv_sensor")]
+use embassy_pico_turtle::modules::veml6075::{self, IntegrationTime, Veml6075};
+
+
 use embassy_pico_turtle::modules::adc_core_temp_sensor::AdcCoreTempSensor;
+#[cfg(not(feature = "htu_sensor"))]
 use embassy_pico_turtle::modules::htu21d::Htu21d;
 use embassy_pico_turtle::modules::onewire::OneWire;
 use {defmt_rtt as _, panic_probe as _};
@@ -143,7 +148,47 @@ pub async fn sensor_task(mut htu21: Htu21d<'static, I2C0>, mut onewire: OneWire<
 
 
 
+#[embassy_executor::task]
+pub async fn uv_sensor_task(mut uv_sensor: Veml6075<'static, I2C0>) //onewire: &'static mut OneWire<'static,PIO0>
+{
+    defmt::info!("*SENSOR_TASK: START");
+
+    let config = veml6075::Config 
+    {
+        integration_time: IntegrationTime::IntTime400ms,
+        high_dynamics: false,
+        active_force: true,
+    };
+    
+    match uv_sensor.init(I2C_TIMEOUT, &config).await
+    {
+        Ok(_)  => defmt::info!("*SENSOR_TASK: UV sensor init success"),
+        Err(e) => defmt::error!("*SENSOR_TASK: UV sensor init error: {:?}", e),
+    }
  
+    let mut ticker = Ticker::every(SENSOR_DELAY_TIME);
+
+    loop 
+    {
+        ticker.next().await;
+
+ 
+        let uv_index = match uv_sensor.make_measurement(I2C_TIMEOUT).await
+        {
+            Ok(()) => uv_sensor.get_uv_index(),
+            Err(e) =>  
+            {
+                defmt::warn!("*SENSOR_TASK (UV): error: {:?}",e);
+                SENSOR_ERRVAL
+            }
+        };
+
+        defmt::info!("*SENSOR_TASK: UV_index: {}", uv_index);
+    }
+}
+
+
+
 
 type st7789_spi0_instance = ST7789Display<'static, NoPin, Output<'static>, Output<'static>, embassy_rp::peripherals::SPI0>;
 
@@ -157,6 +202,7 @@ async fn main(spawner0: Spawner)
 #[cfg(feature = "test_sensors")]
 {
     // On-chip ADC:
+ 
     let adc              = Adc::new(p.ADC, Irqs, Default::default());
     let core_temp_sensor = AdcCoreTempSensor::new(adc, p.ADC_TEMP_SENSOR);
 
@@ -171,22 +217,28 @@ async fn main(spawner0: Spawner)
 
     let i2c   = i2c::I2c::new_async(p.I2C0, scl, sda, Irqs, i2c_config);
 
-
+    #[cfg(all(not(feature = "uv_sensor"), feature = "htu_sensor"))]
     let htu21 = Htu21d::new(i2c);
 
+    #[cfg(all(not(feature = "htu_sensor"), feature = "uv_sensor"))]
+    let veml6075 = Veml6075::new(i2c);
     // OneWire in normal mode (rather than parasite mode), using PIO State Machine 
     
+    #[cfg(feature = "onewire")]
     let mut pio1 = Pio::new(p.PIO1, Irqs);
 
-    #[cfg(feature = "use_pcb")]
+    #[cfg(all(feature = "use_pcb", feature = "onewire"))]
     let onewire  = OneWire::new(p.PIN_2, &mut pio1.common, pio1.sm1);
 
-    #[cfg(not(feature = "use_pcb"))]
+    #[cfg(all(not(feature = "use_pcb"), feature = "onewire"))]
     let onewire  = OneWire::new(p.PIN_3, &mut pio1.common, pio1.sm1);
 
 
- 
+    #[cfg(all(feature = "htu_sensor", feature = "onewire"))]
     spawner0.spawn(unwrap!(sensor_task(htu21, onewire, core_temp_sensor)));
+
+    #[cfg(feature = "uv_sensor")]
+    spawner0.spawn(unwrap!(uv_sensor_task(veml6075)));
 }
 
 
@@ -255,7 +307,7 @@ const LCD_WIDTH: u16  = 240;
     spawner0.spawn(unwrap!(button_task(button)));
 
  
-    let mut ticker = Ticker::every(Duration::from_secs(3));
+    let mut ticker = Ticker::every(Duration::from_secs(5));
     loop
     {
         defmt::info!("Hello, PCB!");

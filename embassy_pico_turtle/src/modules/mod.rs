@@ -4,6 +4,7 @@
 // drivers
 pub mod onewire;
 pub mod htu21d;
+pub mod veml6075;
 pub mod adc_core_temp_sensor;
 
 // Tasks:
